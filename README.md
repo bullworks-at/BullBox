@@ -63,8 +63,8 @@ Zugriffstoken speichert BullBox nicht.
 
 ## Hochladen
 
-`push.bat` vergleicht mit GitHub, zeigt die Unterschiede und fragt vor dem Hochladen nach Version und Beschreibung.
-Beim ersten Start richtet es Git in diesem Ordner ein.
+`push.bat` arbeitet wie die von BullDeck: Vergleich mit GitHub samt Versionsnummern, neuere Änderungen auf Wunsch holen,
+hochladen, danach auf Wunsch die Version erhöhen und ein Release mit der EXE veröffentlichen (dafür braucht es die GitHub CLI).
 
 ## Design
 
