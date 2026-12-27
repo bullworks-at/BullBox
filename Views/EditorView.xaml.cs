@@ -39,9 +39,26 @@ public partial class EditorView : UserControl
         _design = design;
         InitializeComponent();
 
-        AddField("Breite", () => _settings.Box.Width, v => _settings.Box.Width = v);
-        AddField("Tiefe", () => _settings.Box.Depth, v => _settings.Box.Depth = v);
-        AddField("Höhe", () => _settings.Box.Height, v => _settings.Box.Height = v);
+        AddField(Fields, "Breite", () => _settings.Box.Width, v => _settings.Box.Width = v);
+        AddField(Fields, "Tiefe", () => _settings.Box.Depth, v => _settings.Box.Depth = v);
+        AddField(Fields, "Höhe", () => _settings.Box.Height, v => _settings.Box.Height = v);
+        AddField(BoardFields, "Spalten", () => _settings.Box.Columns, v => _settings.Box.Columns = v,
+            "Zahl der senkrechten Lochspalten, alle 20 mm eine. Benachbarte Spalten sind versetzt.\n\nDie Zahl muss ungerade sein, eine gerade erhöht BullBox um eins. So sind alle Ecken gleich und das Raster läuft über angrenzende Platten weiter.\n\nPlattenbreite = (Spalten − 1) × 20 mm + Rand links + Rand rechts. Wie bei IKEA: 17 für 36 cm, 27 für 56 cm, 37 für 76 cm.",
+            Pegboard.NextOdd);
+        AddField(BoardFields, "Reihen", () => _settings.Box.Rows, v => _settings.Box.Rows = v,
+            "Zahl der waagrechten Lochreihen, alle 20 mm eine. In einer Reihe liegen die Löcher 40 mm auseinander, die nächste Reihe ist um 20 mm versetzt.\n\nDie Zahl muss ungerade sein, eine gerade erhöht BullBox um eins.\n\nPlattenhöhe = (Reihen − 1) × 20 mm + Rand oben + Rand unten. Wie bei IKEA: 17 mit 30 mm Rand oben für 37 cm, 27 mit 20 mm Rand oben für 56 cm.",
+            Pegboard.NextOdd);
+        AddField(BoardFields, "Radius", () => _settings.Box.CornerRadius, v => _settings.Box.CornerRadius = v,
+            "Rundung der vier Plattenecken in mm. 0 ergibt scharfe Ecken, höchstens 20 mm sind möglich.");
+        var standard = new BoxSettings();
+        AddField(MarginFields, "Oben", () => _settings.Box.TopMargin, v => _settings.Box.TopMargin = v, standard: standard.TopMargin);
+        AddField(MarginFields, "Unten", () => _settings.Box.BottomMargin, v => _settings.Box.BottomMargin = v, standard: standard.BottomMargin);
+        AddField(MarginFields, "Links", () => _settings.Box.LeftMargin, v => _settings.Box.LeftMargin = v, standard: standard.LeftMargin);
+        AddField(MarginFields, "Rechts", () => _settings.Box.RightMargin, v => _settings.Box.RightMargin = v, standard: standard.RightMargin);
+        AddField(SlopeFields, "Höhe vorne", () => _settings.Box.FrontHeight, v => _settings.Box.FrontHeight = v,
+            "Höhe der senkrechten Vorderwand. Darüber beginnt die Schräge.");
+        AddField(SlopeFields, "Tiefe oben", () => _settings.Box.TopDepth, v => _settings.Box.TopDepth = v,
+            "Tiefe des waagrechten Deckels, von der Rückwand bis zum Beginn der Schräge.");
 
         _chat = new ChatPanel(_settings, box =>
         {
@@ -99,11 +116,13 @@ public partial class EditorView : UserControl
             Filter = "BullBox-Entwurf (*.bullbox)|*.bullbox",
             DefaultExt = DesignFile.Extension,
             FileName = _design.FilePath != null ? _design.Name
-                : string.Create(CultureInfo.InvariantCulture, $"Kiste {s.Width:0.##}x{s.Depth:0.##}x{s.Height:0.##}"),
+                : DefaultName(s),
             InitialDirectory = StartFolder(),
         };
         return dialog.ShowDialog(Application.Current.MainWindow) == true && SaveTo(dialog.FileName);
     }
+
+    private static string DefaultName(BoxSettings s) => $"{s.Type.Title()} {s.SizeText(CultureInfo.InvariantCulture, "x")}";
 
     /// <summary>Ordner des aktuellen oder zuletzt benutzten Entwurfs, sonst "Dokumente".</summary>
     private string StartFolder()
@@ -140,6 +159,14 @@ public partial class EditorView : UserControl
     {
         foreach (NumberField field in _fields) field.Refresh();
         OutsideBox.IsChecked = _settings.Box.Outside;
+        TypeText.Text = _settings.Box.Type.Title();
+        SandBox.IsChecked = _settings.Box.SandFingers;
+        SlopePanel.Visibility = _settings.Box.Type == BoxType.Slanted ? Visibility.Visible : Visibility.Collapsed;
+        bool board = _settings.Box.Type == BoxType.Pegboard;
+        BoardFields.Visibility = MarginPanel.Visibility = board ? Visibility.Visible : Visibility.Collapsed;
+        SizePanel.Visibility = SandPanel.Visibility = OutsideBox.Visibility = DimensionKind.Visibility = ExplodePanel.Visibility =
+            board ? Visibility.Collapsed : Visibility.Visible;
+        if (board) ExplodeSlider.Value = 0;
         ShowCutouts();
         Recalculate();
     }
@@ -165,8 +192,7 @@ public partial class EditorView : UserControl
             row.Children.Add(new TextBlock { Text = cutout.Describe(), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
             CutoutList.Children.Add(row);
 
-            var (w, h) = _settings.Box.PartSize(cutout.Part);
-            if (!cutout.AffectsNeighbours(w, h)) continue;
+            if (!_settings.Box.AffectsNeighbours(cutout)) continue;
             var fill = new CheckBox { Content = "Nachbarzinken auffüllen", IsChecked = !cutout.TrimFingers, Margin = new Thickness(0, 0, 0, 10) };
             fill.Click += (_, _) =>
             {
@@ -179,11 +205,13 @@ public partial class EditorView : UserControl
         }
     }
 
-    private void AddField(string label, Func<double> get, Action<double> set)
+    private void AddField(Panel target, string label, Func<double> get, Action<double> set, string? info = null,
+        Func<double, double>? correct = null, double? standard = null)
     {
-        var field = new NumberField(label, null, null, get, set, Recalculate);
+        var field = new NumberField(label, null, info, get, set, Recalculate, correct, standard);
         _fields.Add(field);
-        Fields.Children.Add(field);
+        if (ReferenceEquals(target, MarginFields)) field.Margin = new Thickness(0, 0, 8, 12); // steht in zwei Zeilen
+        target.Children.Add(field);
     }
 
     private void Recalculate()
@@ -197,21 +225,39 @@ public partial class EditorView : UserControl
         DimensionKind.IsEnabled = _settings.ShowDimensions;
         if (error != null) return; // letzte gültige Ansicht stehen lassen
 
-        List<Part> parts = _parts = ClosedBox.Build(s);
+        List<Part> parts = _parts = BoxTypes.Build(s);
         _plan = Plan.Create(parts, s);
 
         // Für die Maßlinien stehen die Platten am Bildschirm weiter auseinander, der SVG-Export bleibt platzsparend
-        DimensionMode? dimensions = _settings.ShowDimensions ? _settings.Dimensions : null;
+        DimensionMode? dimensions = !_settings.ShowDimensions ? null : s.Type == BoxType.Pegboard ? DimensionMode.Outer : _settings.Dimensions;
         bool spread = dimensions is DimensionMode.Outer or DimensionMode.Both;
         PlanArea.Show(spread ? Plan.Create(parts, s, 26) : _plan, dimensions);
         BoxArea.Show(parts, s, dimensions);
 
+        if (s.Type == BoxType.Pegboard)
+        {
+            ShowBoardInfo(s);
+            return;
+        }
         var w = s.RealSize(s.InnerWidth, "Links", "Rechts");
         var d = s.RealSize(s.InnerDepth, "Vorne", "Hinten");
         var h = s.RealSize(s.InnerHeight, "Oben", "Unten");
         InfoText.Text = string.Format(CultureInfo.GetCultureInfo("de-AT"),
             "Innen: {0:0.##} × {1:0.##} × {2:0.##} mm\nAußen: {3:0.##} × {4:0.##} × {5:0.##} mm\nPlan: {6:0} × {7:0} mm",
             w.Inner, d.Inner, h.Inner, w.Outer, d.Outer, h.Outer, _plan.Width, _plan.Height);
+        if (s.Type == BoxType.Slanted)
+            InfoText.Text += string.Format(CultureInfo.GetCultureInfo("de-AT"), "\nSchräge: {0:0.#}° geneigt, innen {1:0.##} mm lang",
+                s.SlopeAngle * 180 / Math.PI, s.SlopeLength);
+    }
+
+    private void ShowBoardInfo(BoxSettings s)
+    {
+        var de = CultureInfo.GetCultureInfo("de-AT");
+        string? original = Pegboard.OriginalSize(s);
+        InfoText.Text = string.Format(de, "Platte: {0:0.##} × {1:0.##} mm{2}\nLöcher: {3} Stück, 5 × 15 mm\nPlan: {4:0} × {5:0} mm",
+            s.InnerWidth, s.InnerHeight, original == null ? "" : $" (wie IKEA {original})", Pegboard.Slots(s).Count, _plan!.Width, _plan.Height);
+        if (Math.Abs(s.Thickness - Pegboard.OriginalThickness) > 0.3)
+            InfoText.Text += string.Format(de, "\nMaterial {0:0.##} mm: Das IKEA-Zubehör ist für 5 mm gemacht und passt dann vielleicht nicht.", s.Thickness);
     }
 
     // ---- Platz des Chats ----
@@ -313,15 +359,27 @@ public partial class EditorView : UserControl
         Area3D.Visibility = _show3D ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>Die sichtbare Ansicht, für die 3D-Maus.</summary>
+    public INavigationView ActiveView => _show3D ? BoxArea : PlanArea;
+
+    public event Action? ViewChanged;
+
     private void OnToggle(object sender, RoutedEventArgs e)
     {
         _show3D = !_show3D;
         UpdateToggle();
+        ViewChanged?.Invoke();
     }
 
     private void OnOutside(object sender, RoutedEventArgs e)
     {
         _settings.Box.Outside = OutsideBox.IsChecked == true;
+        Recalculate();
+    }
+
+    private void OnSand(object sender, RoutedEventArgs e)
+    {
+        _settings.Box.SandFingers = SandBox.IsChecked == true;
         Recalculate();
     }
 
@@ -366,7 +424,7 @@ public partial class EditorView : UserControl
             Filter = "SVG-Datei (*.svg)|*.svg",
             DefaultExt = ".svg",
             FileName = _design.FilePath != null ? _design.Name + ".svg"
-                : string.Create(CultureInfo.InvariantCulture, $"Kiste_{s.Width:0.##}x{s.Depth:0.##}x{s.Height:0.##}.svg"),
+                : DefaultName(s) + ".svg",
         };
         if (dialog.ShowDialog(Application.Current.MainWindow) == true)
             WriteFile(dialog.FileName, SvgExporter.Export(_plan, LabelGeometry.Outline));
@@ -377,7 +435,7 @@ public partial class EditorView : UserControl
         BoxSettings s = _settings.Box;
         if (_parts.All(p => p.Loops.Count == 0)) return;
         string name = _design.FilePath != null ? _design.Name
-            : string.Create(CultureInfo.InvariantCulture, $"Kiste_{s.Width:0.##}x{s.Depth:0.##}x{s.Height:0.##}");
+            : DefaultName(s);
         var dialog = new SaveFileDialog { Filter = "STEP-Datei (*.step)|*.step", DefaultExt = ".step", FileName = name + ".step" };
         if (dialog.ShowDialog(Application.Current.MainWindow) == true)
             WriteFile(dialog.FileName, StepExporter.Export(_parts, s, Path.GetFileNameWithoutExtension(dialog.FileName)));

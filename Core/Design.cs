@@ -18,7 +18,7 @@ public static class DesignFile
 {
     public const string Extension = ".bullbox";
     private const int CurrentFormat = 1;
-    private const string ClosedBoxType = "GeschlosseneKiste";
+    private const string ClosedBoxType = "GeschlosseneKiste", SlantedBoxType = "KisteMitSchraege", PegboardType = "Lochplatte";
 
     private sealed class Content
     {
@@ -27,6 +27,16 @@ public static class DesignFile
         public double Width { get; set; }
         public double Depth { get; set; }
         public double Height { get; set; }
+        public double? FrontHeight { get; set; }
+        public double? TopDepth { get; set; }
+        public bool? SandFingers { get; set; }
+        public double? Columns { get; set; }
+        public double? Rows { get; set; }
+        public double? CornerRadius { get; set; }
+        public double? TopMargin { get; set; }
+        public double? BottomMargin { get; set; }
+        public double? LeftMargin { get; set; }
+        public double? RightMargin { get; set; }
         public bool Outside { get; set; }
         public List<Cutout>? Cutouts { get; set; }
         public BoxSettings? Settings { get; set; }
@@ -35,16 +45,27 @@ public static class DesignFile
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
     };
 
     public static string Serialize(BoxSettings box) => JsonSerializer.Serialize(new Content
     {
         Format = CurrentFormat,
-        Type = ClosedBoxType,
+        Type = box.Type switch { BoxType.Slanted => SlantedBoxType, BoxType.Pegboard => PegboardType, _ => ClosedBoxType },
         Width = box.Width,
         Depth = box.Depth,
         Height = box.Height,
+        FrontHeight = box.Type == BoxType.Slanted ? box.FrontHeight : null,
+        TopDepth = box.Type == BoxType.Slanted ? box.TopDepth : null,
+        SandFingers = box.Type == BoxType.Pegboard ? null : box.SandFingers,
+        Columns = box.Type == BoxType.Pegboard ? box.Columns : null,
+        Rows = box.Type == BoxType.Pegboard ? box.Rows : null,
+        CornerRadius = box.Type == BoxType.Pegboard ? box.CornerRadius : null,
+        TopMargin = box.Type == BoxType.Pegboard ? box.TopMargin : null,
+        BottomMargin = box.Type == BoxType.Pegboard ? box.BottomMargin : null,
+        LeftMargin = box.Type == BoxType.Pegboard ? box.LeftMargin : null,
+        RightMargin = box.Type == BoxType.Pegboard ? box.RightMargin : null,
         Outside = box.Outside,
         Cutouts = box.Cutouts.ToList(),
         Settings = box,
@@ -71,16 +92,33 @@ public static class DesignFile
         }
 
         if (content?.Settings == null || content.Format < 1) throw new DesignException("Das ist kein gültiger BullBox-Entwurf.");
-        if (content.Format > CurrentFormat || content.Type != ClosedBoxType)
+        if (content.Format > CurrentFormat || content.Type is not (ClosedBoxType or SlantedBoxType or PegboardType))
             throw new DesignException("Der Entwurf stammt aus einer neueren BullBox-Version.");
 
         BoxSettings box = content.Settings;
+        if (content.Type == SlantedBoxType)
+        {
+            if (content.FrontHeight is not double front || content.TopDepth is not double top)
+                throw new DesignException("Dem Entwurf fehlen die Maße der Schräge.");
+            (box.Type, box.FrontHeight, box.TopDepth) = (BoxType.Slanted, front, top);
+        }
+        if (content.Type == PegboardType)
+        {
+            if (content.Columns is not double columns || content.Rows is not double rows)
+                throw new DesignException("Dem Entwurf fehlen die Reihen und Spalten der Lochplatte.");
+            // Die erste Fassung kannte gerade Zahlen und überall 20 mm Rand
+            (box.Type, box.Columns, box.Rows) = (BoxType.Pegboard, Pegboard.NextOdd(columns), Pegboard.NextOdd(rows));
+            (box.CornerRadius, box.TopMargin) = (content.CornerRadius ?? 0, content.TopMargin ?? Pegboard.Pitch);
+            (box.BottomMargin, box.LeftMargin, box.RightMargin) =
+                (content.BottomMargin ?? Pegboard.Pitch, content.LeftMargin ?? Pegboard.Pitch, content.RightMargin ?? Pegboard.Pitch);
+        }
         box.Width = content.Width;
         box.Depth = content.Depth;
         box.Height = content.Height;
         box.Outside = content.Outside;
+        box.SandFingers = content.SandFingers ?? box.Type == BoxType.Slanted;
         box.Cutouts = content.Cutouts ?? new List<Cutout>();
-        if (box.Cutouts.Any(c => c == null || !Cutout.PartNames.Contains(c.Part)))
+        if (box.Cutouts.Any(c => c == null || !box.PartNames.Contains(c.Part)))
             throw new DesignException("Der Entwurf enthält einen unbekannten Ausschnitt.");
         string? error = box.Validate();
         if (error != null) throw new DesignException("Der Entwurf enthält ungültige Werte: " + error);
@@ -120,9 +158,9 @@ public sealed class DesignSession
     public string Name => FilePath == null ? "Unbenannt" : Path.GetFileNameWithoutExtension(FilePath);
     public bool IsDirty => DesignFile.Serialize(_settings.Box) != _saved;
 
-    public void New()
+    public void New(BoxType type = BoxType.Closed)
     {
-        _settings.Box = _settings.Defaults.Clone();
+        _settings.Box = _settings.Defaults.NewBox(type);
         FilePath = null;
         MarkSaved();
     }

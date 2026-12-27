@@ -15,12 +15,21 @@
                 <Border Style="{StaticResource Panel}" Width="340" Margin="0,0,16,16" VerticalAlignment="Top"><StackPanel>
                     <TextBlock Text="Standardeinstellungen" Style="{StaticResource H2}" Margin="0,0,0,12" />
                     <StackPanel x:Name="DefaultFields" />
-                    <TextBlock Text="Innenecken" Margin="0,0,0,4" />
-                    <ComboBox x:Name="CornerBox" HorizontalAlignment="Stretch" Margin="0,0,0,12" SelectionChanged="OnCorner">
-                        <ComboBoxItem Content="Scharfe Ecke" />
-                        <ComboBoxItem Content="Mit kurzem Überschnitt" />
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <TextBlock Text="Innenecken" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <views:InfoIcon Title="Innenecken" Margin="4,0,0,0"
+                                        Text="Der Laserstrahl ist rund und lässt in Innenecken etwas Material stehen.&#10;&#10;„Überschnitt“ sticht dort ganz kurz in die Ecke, damit sich die Zinken bis zum Anschlag einstecken lassen. „Scharf“ schneidet nur die gerade Kontur." />
+                    </StackPanel>
+                    <ComboBox x:Name="CornerBox" Width="150" HorizontalAlignment="Left" Margin="0,0,0,12" SelectionChanged="OnCorner"
+                              AutomationProperties.Name="Innenecken">
+                        <ComboBoxItem Content="Scharf" />
+                        <ComboBoxItem Content="Überschnitt" />
                     </ComboBox>
-                    <CheckBox x:Name="LabelsBox" Content="Teile beschriften" Click="OnLabels" />
+                    <StackPanel Orientation="Horizontal">
+                        <CheckBox x:Name="LabelsBox" Content="Teile beschriften" VerticalAlignment="Center" Click="OnLabels" />
+                        <views:InfoIcon Title="Teile beschriften" Margin="4,0,0,0"
+                                        Text="Schreibt den Namen jeder Platte in den Plan, in die SVG-Datei und in die 3D-Ansicht, zum Beispiel „Vorne“. So findest du beim Zusammenbauen schnell das richtige Teil.&#10;&#10;Auch das Referenzmaß bekommt dann eine Beschriftung." />
+                    </StackPanel>
                 </StackPanel></Border>
                 <Border Style="{StaticResource Panel}" Width="340" Margin="0,0,16,16" VerticalAlignment="Top"><StackPanel>
                     <TextBlock Text="Fingerzinken" Style="{StaticResource H2}" Margin="0,0,0,12" />
@@ -34,6 +43,8 @@
                         <ComboBoxItem Content="Hell" />
                         <ComboBoxItem Content="Dunkel" />
                     </ComboBox>
+                    <TextBlock Text="3D-Maus" Style="{StaticResource H2}" Margin="0,0,0,12" />
+                    <TextBlock x:Name="SpaceMouseText" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource bw-muted}" Margin="0,0,0,24" />
                     <TextBlock Text="Claude" Style="{StaticResource H2}" Margin="0,0,0,12" />
                     <DockPanel Margin="0,0,0,4">
                         <views:ClaudeInfo DockPanel.Dock="Right" Margin="8,0,0,0" />

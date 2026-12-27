@@ -96,9 +96,13 @@
         </Style.Triggers>
     </Style>
     <Style x:Key="PrimaryIconButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
-        <Setter Property="Width" Value="34" />
-        <Setter Property="Height" Value="34" />
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
         <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style x:Key="PlainIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
     <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Padding" Value="16,14" />
@@ -145,6 +149,28 @@
                 <Setter Property="BorderBrush" Value="{DynamicResource bw-accent}" />
             </Trigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- Eingabe mit Knöpfen im Feld: InputFrame ist der gemeinsame Rahmen, PlainInput das Textfeld darin -->
+    <Style x:Key="InputFrame" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource bw-surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource bw-line}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource bw-radius-large}" />
+        <Setter Property="Padding" Value="4" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource bw-line-strong}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter Property="BorderBrush" Value="{DynamicResource bw-accent}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="PlainInput" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="6,5" />
     </Style>
 
     <!-- Text zum Markieren und Kopieren. Der Träger ist ein Border, damit das Mausrad den Chat weiterscrollt. -->

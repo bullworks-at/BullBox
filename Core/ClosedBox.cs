@@ -16,6 +16,13 @@ public sealed record CircleHole(Pt Center, double Radius);
 public sealed record Part(string Name, List<List<Pt>> Loops, List<CircleHole> Circles, List<CircleHole> Rounds,
                           double InnerWidth, double InnerHeight, Vec3 Origin, Vec3 U, Vec3 V, Vec3 N, bool[] OpenSides)
 {
+    /// <summary>Kontur des Innenraums und der Außenseite, wenn die Platte kein Rechteck ist (für die Bemaßung).</summary>
+    public IReadOnlyList<Pt>? InnerShape { get; init; }
+    public IReadOnlyList<Pt>? OuterShape { get; init; }
+
+    /// <summary>Nummer der schrägen Kante in diesen Konturen, sonst -1.</summary>
+    public int SlopeEdge { get; init; } = -1;
+
     /// <summary>Alle Ränder als Vielecke, Kreise angenähert.</summary>
     public List<List<Pt>> AllLoops() =>
         Loops.Concat(Circles.Select(c => Polygon.CircleHole(c.Center, c.Radius))).ToList();
@@ -48,7 +55,7 @@ public static class ClosedBox
             if (p < 0) continue;
             Plate plate = plates[p];
             RectMm b = cutout.Bounds(plate.W, plate.H);
-            bool[] touches = Touches(b, plate);
+            bool[] touches = Touches(b, plate.W, plate.H);
             GapMode mode = cutout.RemovesPlate(plate.W, plate.H) ? GapMode.WholePlate : cutout.TrimFingers ? GapMode.Trim : GapMode.Fill;
             for (int i = 0; i < 4; i++)
             {
@@ -70,42 +77,77 @@ public static class ClosedBox
             var added = new List<RectMm>();
             var holes = new List<RectMm>();
             AdaptEdges(plates, p, open, s, added, holes);
-            int neighbourCuts = holes.Count;
-            var circles = new List<CircleHole>();
-            var rounded = new List<(Pt, double)>();
-            var rounds = new List<CircleHole>();
-            foreach (Cutout cutout in s.Cutouts.Where(c => c.Part == plate.Name))
-            {
-                RectMm b = cutout.Bounds(plate.W, plate.H);
-                if (cutout.Shape == CutoutShape.Circle)
-                {
-                    circles.Add(new CircleHole(new Pt(cutout.X, cutout.Y), (b.X1 - b.X0) / 2));
-                    continue;
-                }
-                // Am Rand auch den schmalen Streifen außerhalb der Innenkante entfernen
-                bool[] touches = Touches(b, plate);
-                double far = 10 * s.Thickness;
-                if (cutout.Radius > 2 * Math.Abs(s.Burn))
-                {
-                    double r = cutout.Radius;
-                    foreach (double cx in new[] { b.X0 + r, b.X1 - r })
-                        foreach (double cy in new[] { b.Y0 + r, b.Y1 - r })
-                            rounds.Add(new CircleHole(new Pt(cx, cy), r));
-                    if (!touches[0] && !touches[3]) rounded.Add((new Pt(b.X0, b.Y0), cutout.Radius));
-                    if (!touches[0] && !touches[1]) rounded.Add((new Pt(b.X1, b.Y0), cutout.Radius));
-                    if (!touches[2] && !touches[1]) rounded.Add((new Pt(b.X1, b.Y1), cutout.Radius));
-                    if (!touches[2] && !touches[3]) rounded.Add((new Pt(b.X0, b.Y1), cutout.Radius));
-                }
-                holes.Add(new RectMm(touches[3] ? -far : b.X0, touches[0] ? -far : b.Y0,
-                                     touches[1] ? plate.W + far : b.X1, touches[2] ? plate.H + far : b.Y1));
-            }
-            // Runde Löcher, die ganz in einer Öffnung liegen, gibt es nicht mehr
-            circles.RemoveAll(c => holes.Skip(neighbourCuts).Any(h => c.Center.X > h.X0 && c.Center.X < h.X1 && c.Center.Y > h.Y0 && c.Center.Y < h.Y1));
-            List<List<Pt>> loops = Polygon.Combine(outline, added, holes).Select(l => Polygon.RoundCorners(l, rounded)).ToList();
-            parts.Add(new Part(plate.Name, loops, circles, rounds, plate.W, plate.H,
-                plate.Origin, plate.U, plate.V, plate.N, OpenSides(plates, p, s)));
+            parts.Add(MakePart(plate.Name, outline, added, holes, plate.W, plate.H,
+                plate.Origin, plate.U, plate.V, plate.N, OpenSides(plates, p, s), s, freeShape: false));
         }
         return parts;
+    }
+
+    /// <summary>
+    /// Setzt die Ausschnitte dieser Platte in den Umriss ein. freeShape: Der Umriss hat schräge Kanten, eckige Ausschnitte
+    /// liegen dann immer ganz im Inneren (siehe BoxSettings.Validate). corners und cornerRounds: weitere abgerundete
+    /// Innenecken samt Mittelpunkten, outerRadius: Rundung der vier Plattenecken.
+    /// </summary>
+    internal static Part MakePart(string name, List<Pt> outline, List<RectMm> added, List<RectMm> holes, double w, double h,
+        Vec3 origin, Vec3 u, Vec3 v, Vec3 n, bool[] openSides, BoxSettings s, bool freeShape,
+        IReadOnlyList<(Pt Corner, double Radius)>? corners = null,
+        IReadOnlyList<CircleHole>? cornerRounds = null, double outerRadius = 0)
+    {
+        int neighbourCuts = holes.Count;
+        var circles = new List<CircleHole>();
+        var rounded = new List<(Pt, double)>();
+        var rounds = new List<CircleHole>(cornerRounds ?? Array.Empty<CircleHole>());
+        foreach (Cutout cutout in s.Cutouts.Where(c => c.Part == name))
+        {
+            RectMm b = cutout.Bounds(w, h);
+            if (cutout.Shape == CutoutShape.Circle)
+            {
+                circles.Add(new CircleHole(new Pt(cutout.X, cutout.Y), (b.X1 - b.X0) / 2));
+                continue;
+            }
+            // Am Rand auch den schmalen Streifen außerhalb der Innenkante entfernen
+            bool[] touches = Touches(b, w, h);
+            double far = 10 * s.Thickness;
+            if (cutout.Radius > 2 * Math.Abs(s.Burn))
+            {
+                double r = cutout.Radius;
+                foreach (double cx in new[] { b.X0 + r, b.X1 - r })
+                    foreach (double cy in new[] { b.Y0 + r, b.Y1 - r })
+                        rounds.Add(new CircleHole(new Pt(cx, cy), r));
+                if (!touches[0] && !touches[3]) rounded.Add((new Pt(b.X0, b.Y0), cutout.Radius));
+                if (!touches[0] && !touches[1]) rounded.Add((new Pt(b.X1, b.Y0), cutout.Radius));
+                if (!touches[2] && !touches[1]) rounded.Add((new Pt(b.X1, b.Y1), cutout.Radius));
+                if (!touches[2] && !touches[3]) rounded.Add((new Pt(b.X0, b.Y1), cutout.Radius));
+            }
+            holes.Add(new RectMm(touches[3] ? -far : b.X0, touches[0] ? -far : b.Y0,
+                                 touches[1] ? w + far : b.X1, touches[2] ? h + far : b.Y1));
+        }
+        // Runde Löcher, die ganz in einer Öffnung liegen, gibt es nicht mehr
+        circles.RemoveAll(c => holes.Skip(neighbourCuts).Any(q => c.Center.X > q.X0 && c.Center.X < q.X1 && c.Center.Y > q.Y0 && c.Center.Y < q.Y1));
+
+        List<List<Pt>> loops;
+        if (!freeShape) loops = Polygon.Combine(outline, added, holes);
+        else if (s.IsOpen(name)) loops = new List<List<Pt>>();
+        else
+        {
+            // Die Löcher in einem großen Rechteck zusammenfassen und dessen Rand durch den schrägen Umriss ersetzen
+            var sheet = new List<Pt> { new(-w, -h), new(2 * w, -h), new(2 * w, 2 * h), new(-w, 2 * h) };
+            loops = Polygon.Combine(sheet, added, holes).Where(l => l.Min(q => q.X) > -w + 1e-6).Prepend(outline).ToList();
+        }
+        if (corners != null) rounded.AddRange(corners);
+        loops = loops.Select(l => Polygon.RoundCorners(l, rounded)).ToList();
+        if (outerRadius > 0)
+        {
+            var outer = new List<(Pt, double)>();
+            foreach (double x in new[] { 0, w })
+                foreach (double y in new[] { 0, h })
+                {
+                    outer.Add((new Pt(x, y), outerRadius));
+                    rounds.Add(new CircleHole(new Pt(Math.Abs(x - outerRadius), Math.Abs(y - outerRadius)), outerRadius));
+                }
+            loops = loops.Select(l => Polygon.RoundCorners(l, outer, outer: true)).ToList();
+        }
+        return new Part(name, loops, circles, rounds, w, h, origin, u, v, n, openSides);
     }
 
     private static Plate[] Plates(BoxSettings s)
@@ -127,9 +169,9 @@ public static class ClosedBox
     }
 
     /// <summary>Welche Kanten (unten, rechts, oben, links) die Öffnung erreicht.</summary>
-    private static bool[] Touches(RectMm b, Plate p) => new[]
+    internal static bool[] Touches(RectMm b, double w, double h) => new[]
     {
-        b.Y0 < 1e-6, b.X1 > p.W - 1e-6, b.Y1 > p.H - 1e-6, b.X0 < 1e-6,
+        b.Y0 < 1e-6, b.X1 > w - 1e-6, b.Y1 > h - 1e-6, b.X0 < 1e-6,
     };
 
     /// <summary>Schlüssel der Verbindung: die Nummern der beiden Platten, die sich an der Kante treffen.</summary>
@@ -166,7 +208,7 @@ public static class ClosedBox
     {
         bool[] openSides = OpenSides(plates, p, s);
         return Enumerable.Range(0, 4)
-            .Select(i => openSides[i] ? (s.Outside ? s.Thickness : 0) : plates[p].Edges[i] == Edge.Notches ? s.Thickness : 0)
+            .Select(i => openSides[i] ? (s.Outside ? s.Thickness : 0) : plates[p].Edges[i] == Edge.Notches ? s.Thickness + s.SandLength : 0)
             .ToArray();
     }
 
@@ -241,13 +283,13 @@ public static class ClosedBox
 
                 if (plate.Edges[i] == Edge.Fingers)
                 {
-                    double tip = t * (1 + s.ExtraLength);
+                    double tip = t * (1 + s.ExtraLength) + s.SandLength;
                     Add(a, 0); Add(a, tip); Add(b, tip); Add(b, 0);
                 }
                 else
                 {
                     double play = s.Play * t / 2;
-                    Add(a - play, t); Add(a - play, 0); Add(b + play, 0); Add(b + play, t);
+                    Add(a - play, reach[i]); Add(a - play, 0); Add(b + play, 0); Add(b + play, reach[i]);
                 }
             }
         }

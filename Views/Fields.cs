@@ -1,13 +1,15 @@
 using System;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace BullBox.Views;
 
 /// <summary>
 /// Beschriftetes Zahlenfeld. Nimmt Komma und Punkt an und meldet nur gültige Zahlen weiter.
-/// Ohne Einheit wird es schmal, damit mehrere nebeneinander passen.
+/// Ohne Einheit wird es schmal, damit mehrere nebeneinander passen. Mit standard steht daneben ein Symbol zum Zurücksetzen.
 /// </summary>
 public sealed class NumberField : StackPanel
 {
@@ -15,33 +17,49 @@ public sealed class NumberField : StackPanel
 
     private readonly TextBox _box = new() { MinWidth = 40 };
     private readonly Func<double> _get;
+    private readonly double? _standard;
+    private Button? _reset;
     private bool _loading;
 
-    public NumberField(string label, string? unit, string? hint, Func<double> get, Action<double> set, Action changed)
+    public NumberField(string label, string? unit, string? info, Func<double> get, Action<double> set, Action changed,
+        Func<double, double>? correct = null, double? standard = null)
     {
         _get = get;
+        _standard = standard;
         Margin = unit == null ? new Thickness(0, 0, 8, 0) : new Thickness(0, 0, 0, 12);
 
-        var row = new DockPanel();
-        if (unit != null)
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+        title.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        if (info != null) title.Children.Add(new InfoIcon { Title = label, Text = info, Margin = new Thickness(4, 0, 0, 0) });
+        Children.Add(title);
+
+        if (unit == null)
         {
-            var unitText = new TextBlock { Text = unit, Width = 76, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(unitText, Dock.Right);
-            row.Children.Add(unitText);
+            _box.Padding = new Thickness(5, 6, 3, 6);
+            if (standard is double original)
+            {
+                _reset = ResetButton(label, original);
+                _reset.Click += (_, _) =>
+                {
+                    set(original);
+                    Refresh();
+                    changed();
+                };
+                var line = new DockPanel();
+                DockPanel.SetDock(_reset, Dock.Right);
+                line.Children.Add(_reset);
+                line.Children.Add(_box);
+                Children.Add(line);
+            }
+            else Children.Add(_box);
         }
         else
         {
-            _box.Padding = new Thickness(5, 6, 3, 6);
-        }
-        row.Children.Add(_box);
-
-        Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) });
-        Children.Add(row);
-        if (hint != null)
-        {
-            var note = new TextBlock { Text = hint, Margin = new Thickness(0, 4, 0, 0) };
-            note.SetResourceReference(StyleProperty, "Note");
-            Children.Add(note);
+            _box.Width = 110;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(_box);
+            row.Children.Add(new TextBlock { Text = unit, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            Children.Add(row);
         }
 
         Refresh();
@@ -54,15 +72,27 @@ public sealed class NumberField : StackPanel
             {
                 _box.ClearValue(Control.BorderBrushProperty);
                 set(value);
+                UpdateReset();
                 changed();
             }
             else
             {
                 _box.SetResourceReference(Control.BorderBrushProperty, "bw-danger");
+                if (_reset != null) _reset.IsEnabled = true;
             }
         };
         // Ungültige Eingaben beim Verlassen durch den letzten gültigen Wert ersetzen
-        _box.LostKeyboardFocus += (_, _) => Refresh();
+        // correct macht aus einer Zahl, die hier nicht erlaubt ist, die nächste passende
+        _box.LostKeyboardFocus += (_, _) =>
+        {
+            double value = _get();
+            if (correct != null && correct(value) != value)
+            {
+                set(correct(value));
+                changed();
+            }
+            Refresh();
+        };
     }
 
     public void Refresh()
@@ -71,5 +101,30 @@ public sealed class NumberField : StackPanel
         _box.Text = _get().ToString("0.####", German);
         _box.ClearValue(Control.BorderBrushProperty);
         _loading = false;
+        UpdateReset();
+    }
+
+    /// <summary>Das Symbol ist nur aktiv, wenn es etwas zurückzusetzen gibt.</summary>
+    private void UpdateReset()
+    {
+        if (_reset != null) _reset.IsEnabled = _get() != _standard;
+    }
+
+    private static Button ResetButton(string label, double standard)
+    {
+        string text = $"Auf {standard.ToString("0.####", German)} mm zurücksetzen";
+        var button = new Button
+        {
+            Width = 26,
+            Height = 26,
+            Margin = new Thickness(2, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = text,
+            Content = new TextBlock { Text = "\uE777", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 },
+        };
+        button.SetResourceReference(StyleProperty, "PlainIconButton");
+        AutomationProperties.SetName(button, $"{label}: {text}");
+        ToolTipService.SetShowOnDisabled(button, true);
+        return button;
     }
 }

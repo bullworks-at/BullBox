@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using BullBox.Assistant;
 using BullBox.Core;
 
@@ -120,6 +122,17 @@ public partial class ChatPanel : UserControl
         OnSend(sender, e);
     }
 
+    private void OnDictate(object sender, RoutedEventArgs e)
+    {
+        InputBox.Focus();
+        InputBox.CaretIndex = InputBox.Text.Length;
+        // Erst wenn der Cursor wirklich im Feld ist, sonst schreibt Windows ins Leere
+        Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+        {
+            if (!Dictation.Toggle()) AddMessage("Das Diktieren ließ sich nicht starten. Drück im Eingabefeld Windows+H.");
+        });
+    }
+
     private async void OnSend(object sender, RoutedEventArgs e)
     {
         string text = InputBox.Text.Trim();
@@ -177,7 +190,16 @@ public partial class ChatPanel : UserControl
         AddMessage(string.Join("\n", result.Changes));
         _apply(result.Updated);
 
-        var undo = new Button { Content = "Rückgängig", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
+        var undo = new Button
+        {
+            // E7A7 = Pfeil zurück aus der Symbolschrift von Windows
+            Content = new TextBlock { Text = "\uE7A7", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 14 },
+            ToolTip = "Rückgängig",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 8),
+        };
+        undo.SetResourceReference(StyleProperty, "IconButton");
+        AutomationProperties.SetName(undo, "Änderung rückgängig machen");
         undo.Click += (_, _) =>
         {
             undo.IsEnabled = false;

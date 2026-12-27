@@ -10,8 +10,8 @@ using BullBox.Core;
 
 namespace BullBox.Views;
 
-/// <summary>Frei drehbare 3D-Ansicht. Ziehen dreht, Mausrad zoomt, Doppelklick setzt die Ansicht zurück; beim Messen setzt ein Klick Punkte.</summary>
-public sealed class Box3DView : Border
+/// <summary>Frei drehbare 3D-Ansicht. Ziehen dreht, mit der rechten Taste verschiebt es, Mausrad zoomt, Doppelklick setzt die Ansicht zurück; beim Messen setzt ein Klick Punkte.</summary>
+public sealed class Box3DView : Border, INavigationView
 {
     private static readonly Vector3D XAxis = new(1, 0, 0), YAxis = new(0, 1, 0);
 
@@ -22,13 +22,14 @@ public sealed class Box3DView : Border
     private readonly List<(TranslateTransform3D Shift, Vec3 Normal)> _parts = new();
 
     private double _radius = 100, _zoom = 1, _explode;
+    private Pt _pan;
     private Point _last, _down;
     private readonly Overlay _overlay;
     private IReadOnlyList<Part> _plates = Array.Empty<Part>();
     private BoxSettings _settings = new();
     private DimensionMode? _dimensions;
     private MeasurePoint? _first, _second, _hover;
-    private bool _dragging, _measuring;
+    private bool _dragging, _measuring, _panning;
 
     public Box3DView()
     {
@@ -121,14 +122,22 @@ public sealed class Box3DView : Border
         }
     }
 
+    /// <summary>Abstand der Kamera, bei dem die ganze Box ins Bild passt.</summary>
+    private double FitDistance
+    {
+        get
+        {
+            // FieldOfView gilt in WPF waagrecht; bei breiten Fenstern begrenzt die Höhe.
+            double half = Math.Tan(_camera.FieldOfView / 2 * Math.PI / 180);
+            if (ActualWidth > ActualHeight && ActualHeight > 0) half *= ActualHeight / ActualWidth;
+            return (_radius + _explode) / Math.Sin(Math.Atan(half)) * 1.03;
+        }
+    }
+
     private void UpdateCamera()
     {
-        // FieldOfView gilt in WPF waagrecht; bei breiten Fenstern begrenzt die Höhe.
-        double half = Math.Tan(_camera.FieldOfView / 2 * Math.PI / 180);
-        if (ActualWidth > ActualHeight && ActualHeight > 0) half *= ActualHeight / ActualWidth;
-        double radius = _radius + _explode;
-        double distance = radius / Math.Sin(Math.Atan(half)) * 1.03 / _zoom;
-        _camera.Position = new Point3D(0, 0, distance);
+        double radius = _radius + _explode, distance = FitDistance / _zoom;
+        _camera.Position = new Point3D(-_pan.X, -_pan.Y, distance);
         _camera.NearPlaneDistance = Math.Max(1, distance - radius * 1.2);
         _camera.FarPlaneDistance = distance + radius * 1.5;
         _overlay.InvalidateVisual();
@@ -147,7 +156,7 @@ public sealed class Box3DView : Border
         }
         return new Projector(Axis(1, 0, 0), Axis(0, 1, 0), Axis(0, 0, 1),
             new Vec3(-_center.OffsetX, -_center.OffsetY, -_center.OffsetZ),
-            _camera.Position.Z, _camera.FieldOfView, ActualWidth, ActualHeight);
+            _camera.Position.Z, _camera.FieldOfView, ActualWidth, ActualHeight, _pan);
     }
 
     private void DrawOverlay(DrawingContext dc)
@@ -205,6 +214,8 @@ public sealed class Box3DView : Border
                     1 => new Vec3(first ? max.X : min.X, end ? max.Y : min.Y, second ? max.Z : min.Z),
                     _ => new Vec3(first ? max.X : min.X, second ? max.Y : min.Y, end ? max.Z : min.Z),
                 };
+                // Vorne oben fehlt die Ecke, dort gäbe es keine Kante zum Maß
+                if (_settings.Type == BoxType.Slanted && (axis == 0 ? !first && second : axis == 1 ? second : !second)) continue;
                 Point a = ToPoint(view.ToScreen(At(false))), b = ToPoint(view.ToScreen(At(true)));
                 double distance = FromLine(middle, a, b).Length;
                 if (distance <= farthest) continue;
@@ -219,6 +230,36 @@ public sealed class Box3DView : Border
             double length = axis == 0 ? size.X : axis == 1 ? size.Y : size.Z;
             DimensionDrawing.Line(dc, bestA, bestB, side * (outer ? 22 : -18),
                 outer ? DimensionDrawing.Outer : DimensionDrawing.Inner, background, DimensionDrawing.Millimeters(length), dpi);
+        }
+        if (_settings.Type == BoxType.Slanted) DrawSlope(dc, view, outer, middle, background, dpi);
+    }
+
+    /// <summary>Vorderwand, Schräge und Deckel an der Seitenwand, deren Kante am Bildschirm weiter außen liegt.</summary>
+    private void DrawSlope(DrawingContext dc, Projector view, bool outer, Point middle, Brush background, double dpi)
+    {
+        for (int step = -1; step <= 1; step++) // Kante vor der Schräge, Schräge, Kante danach
+        {
+            Point bestA = default, bestB = default;
+            double farthest = -1, length = 0;
+            string note = "";
+            foreach (Part part in _plates)
+            {
+                if ((outer ? part.OuterShape : part.InnerShape) is not { } shape || part.SlopeEdge < 0) continue;
+                // Links und rechts laufen die Konturen entgegengesetzt; so ist es auf beiden Wänden dieselbe Kante
+                int edge = part.SlopeEdge + (part.Name == "Links" ? step : -step);
+                Pt p = shape[edge], q = shape[(edge + 1) % shape.Count];
+                Vec3 At(Pt c) => part.Origin + part.U * c.X + part.V * c.Y + part.N * (outer ? _settings.Thickness : 0);
+                Point a = ToPoint(view.ToScreen(At(p))), b = ToPoint(view.ToScreen(At(q)));
+                double distance = FromLine(middle, a, b).Length;
+                if (distance <= farthest) continue;
+                (bestA, bestB, farthest, length) = (a, b, distance, (q - p).Length);
+                note = step == 0 ? Plan.SlopeNote(q - p) : "";
+            }
+            if (farthest < 1) continue;
+            Vector side = FromLine(middle, bestA, bestB);
+            side.Normalize();
+            DimensionDrawing.Line(dc, bestA, bestB, side * (outer ? 22 : -18),
+                outer ? DimensionDrawing.Outer : DimensionDrawing.Inner, background, DimensionDrawing.Millimeters(length) + note, dpi);
         }
     }
 
@@ -250,13 +291,46 @@ public sealed class Box3DView : Border
 
     // ---- Bedienung ----
 
+    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        if (IsMouseCaptured) return; // es wird schon gedreht
+        _last = e.GetPosition(this);
+        _panning = CaptureMouse();
+        if (_panning) Cursor = Cursors.SizeAll;
+        e.Handled = true;
+    }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        if (!_panning) return;
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    // Kommt auch, wenn Windows das Ziehen abbricht, zum Beispiel beim Fensterwechsel
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!_panning) return;
+        _panning = false;
+        Cursor = _measuring ? Cursors.Cross : null;
+    }
+
+    /// <summary>Verschiebt das Modell so, dass es in der Ebene der Boxmitte genau dem Mauszeiger folgt.</summary>
+    private void PanBy(Vector pixels)
+    {
+        if (ActualWidth <= 0) return;
+        double perPixel = 2 * HalfSize.Width * _camera.Position.Z / ActualWidth;
+        _pan = new Pt(_pan.X + pixels.X * perPixel, _pan.Y - pixels.Y * perPixel);
+        UpdateCamera();
+    }
+
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
+        if (_panning) return;
         if (e.ClickCount == 2 && !_measuring)
         {
-            _rotation.Quaternion = StartRotation();
-            _zoom = 1;
-            UpdateCamera();
+            ResetView();
             return;
         }
         _last = _down = e.GetPosition(this);
@@ -267,6 +341,13 @@ public sealed class Box3DView : Border
     protected override void OnMouseMove(MouseEventArgs e)
     {
         Point now = e.GetPosition(this);
+        if (_panning)
+        {
+            _hover = null;
+            PanBy(now - _last);
+            _last = now;
+            return;
+        }
         if (!IsMouseCaptured || (_measuring && !_dragging && (now - _down).Length < 4))
         {
             if (!_measuring) return;
@@ -286,7 +367,7 @@ public sealed class Box3DView : Border
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        if (!IsMouseCaptured) return;
+        if (!IsMouseCaptured || _panning) return;
         ReleaseMouseCapture();
         if (!_measuring || _dragging) return;
 
@@ -301,6 +382,59 @@ public sealed class Box3DView : Border
     {
         _hover = null;
         _overlay.InvalidateVisual();
+    }
+
+    public void ResetView()
+    {
+        _rotation.Quaternion = StartRotation();
+        _zoom = 1;
+        _pan = default;
+        UpdateCamera();
+    }
+
+    // ---- 3D-Maus ----
+
+    public bool Is3D => true;
+
+    public CameraPose Camera
+    {
+        get
+        {
+            Projector p = Projection();
+            return CameraPose.FromView(p.AxisX, p.AxisY, p.AxisZ, p.Center, p.Pan, p.Distance);
+        }
+        set
+        {
+            var (x, y, z, w) = value.ModelRotation();
+            _rotation.Quaternion = new Quaternion(x, y, z, w);
+            var (pan, distance) = value.ToView(Projection().Center);
+            _pan = pan;
+            _zoom = distance > 0 ? Math.Clamp(FitDistance / distance, 0.3, 8) : 8;
+            _hover = null;
+            UpdateCamera();
+        }
+    }
+
+    public (double Width, double Height) HalfSize
+    {
+        get
+        {
+            double half = Math.Tan(_camera.FieldOfView / 2 * Math.PI / 180);
+            return (half, ActualWidth > 0 ? half * ActualHeight / ActualWidth : half);
+        }
+    }
+
+    // Der Zoom geht hier über den Abstand der Kamera
+    public void SetHalfWidth(double width) { }
+
+    public (Vec3 Min, Vec3 Max) Extents
+    {
+        get
+        {
+            var (min, max) = _settings.RealBox(true);
+            var apart = new Vec3(_explode, _explode, _explode);
+            return (min - apart, max + apart);
+        }
     }
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)

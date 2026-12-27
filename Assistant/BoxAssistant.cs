@@ -30,36 +30,86 @@ public static class BoxAssistant
         new("spiel", "Spiel", "Vielfaches der Materialstärke", s => s.Play, (s, v) => s.Play = v),
     };
 
+    private static readonly Field[] SlopeNumbers =
+    {
+        new("hoehe_vorne", "Höhe vorne", "Höhe der senkrechten Vorderwand in mm, darüber beginnt die Schräge", s => s.FrontHeight, (s, v) => s.FrontHeight = v),
+        new("tiefe_oben", "Tiefe oben", "Tiefe des waagrechten Deckels in mm, von der Rückwand bis zur Schräge", s => s.TopDepth, (s, v) => s.TopDepth = v),
+    };
+
+    private static readonly Field[] BoardNumbers =
+    {
+        new("spalten", "Spalten", "Zahl der Lochspalten, ungerade, Plattenbreite = (spalten - 1) * 20 mm + rand_links + rand_rechts", s => s.Columns, (s, v) => s.Columns = v),
+        new("reihen", "Reihen", "Zahl der Lochreihen, ungerade, Plattenhöhe = (reihen - 1) * 20 mm + rand_oben + rand_unten", s => s.Rows, (s, v) => s.Rows = v),
+        new("rand_oben", "Rand oben", "von der Mitte der äußersten Löcher bis zur Kante oben in mm, 15 bis 100, Standard 30", s => s.TopMargin, (s, v) => s.TopMargin = v),
+        new("rand_unten", "Rand unten", "von der Mitte der äußersten Löcher bis zur Kante unten in mm, 15 bis 100, Standard 20", s => s.BottomMargin, (s, v) => s.BottomMargin = v),
+        new("rand_links", "Rand links", "von der Mitte der äußersten Löcher bis zur Kante links in mm, 15 bis 100, Standard 20", s => s.LeftMargin, (s, v) => s.LeftMargin = v),
+        new("rand_rechts", "Rand rechts", "von der Mitte der äußersten Löcher bis zur Kante rechts in mm, 15 bis 100, Standard 20", s => s.RightMargin, (s, v) => s.RightMargin = v),
+        new("eckenradius", "Eckenradius", "Rundung der Plattenecken in mm, 0 bis 20", s => s.CornerRadius, (s, v) => s.CornerRadius = v),
+    };
+
+    private static IEnumerable<Field> FieldsOf(BoxSettings s) => s.Type switch
+    {
+        BoxType.Slanted => Numbers.Concat(SlopeNumbers),
+        BoxType.Pegboard => BoardNumbers.Concat(Numbers.Where(f => f.Key is "materialstaerke" or "abbrand")),
+        _ => Numbers,
+    };
+
+    /// <summary>Plattenname in der Anfrage: klein und ohne Umlaut.</summary>
+    private static string Key(string part) => part.ToLowerInvariant().Replace("ä", "ae");
+
     public static string BuildPrompt(string question, BoxSettings s, IEnumerable<string> history)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Du hilfst in der Windows-Anwendung BullBox beim Anpassen einer geschlossenen Laser-Kiste mit Fingerzinken.");
+        bool board = s.Type == BoxType.Pegboard;
+        sb.AppendLine(board
+            ? "Du hilfst in der Windows-Anwendung BullBox beim Anpassen einer gelaserten Lochplatte im Raster von IKEA SKÅDIS: Langlöcher 5 × 15 mm, " +
+              "in jeder Reihe 40 mm auseinander, jede zweite Reihe um 20 mm versetzt, Reihen alle 20 mm. Dieses Raster ist fest. " +
+              $"Reihen und Spalten müssen immer ungerade sein, von 1 bis {Pegboard.MaxCount}. Wünscht der Benutzer eine gerade Zahl, nimm die nächsthöhere ungerade und sag es ihm. " +
+              "Nennt er eine Plattengröße, rechne sie in ungerade Zahlen um; den Rest gleichen die Ränder aus, möglichst je 20 und nicht unter 15."
+            : "Du hilfst in der Windows-Anwendung BullBox beim Anpassen einer geschlossenen Laser-Kiste mit Fingerzinken.");
+        if (s.Type == BoxType.Slanted)
+            sb.AppendLine("Die Kiste hat vorne oben eine Schräge: Von der niedrigen Vorderwand steigt die Platte \"schraege\" zum Deckel nach hinten an. " +
+                $"Die Neigung ergibt sich aus arctan((hoehe - hoehe_vorne) / (tiefe - tiefe_oben)), derzeit {Number(Math.Round(s.SlopeAngle * 180 / Math.PI, 1))} Grad, erlaubt sind 15 bis 75.");
         sb.AppendLine("Verwende keine Werkzeuge und keine Dateien. Antworte nur mit einem JSON-Objekt ohne weiteren Text, in dieser Form:");
-        sb.AppendLine("{\"antwort\":\"kurzer deutscher Text\",\"aenderungen\":{\"breite\":120}}");
+        sb.AppendLine("{\"antwort\":\"kurzer deutscher Text\",\"aenderungen\":{\"" + (board ? "spalten\":17}}" : "breite\":120}}"));
         sb.AppendLine("In \"aenderungen\" stehen nur Werte, die sich ändern sollen. Bei reinen Fragen bleibt es leer: {}.");
         sb.AppendLine("Was mit diesen Werten nicht machbar ist, erklärst du in \"antwort\", ohne etwas zu ändern.");
         sb.AppendLine();
         sb.AppendLine("Aktuelle Werte:");
-        foreach (Field f in Numbers)
+        foreach (Field f in FieldsOf(s))
             sb.AppendLine($"- {f.Key} = {f.Get(s).ToString("0.####", CultureInfo.InvariantCulture)} ({f.Description})");
-        sb.AppendLine($"- aussenmasse = {(s.Outside ? "true" : "false")} (true: Maße sind außen gemessen, false: innen)");
+        if (!board) sb.AppendLine($"- aussenmasse = {(s.Outside ? "true" : "false")} (true: Maße sind außen gemessen, false: innen)");
+        if (!board)
+            sb.AppendLine($"- zinken_abschleifen = {(s.SandFingers ? "true" : "false")} (true: alle Zinken sind 0,3 mm länger und werden nach dem Kleben bündig geschliffen; false: gleich bündig" +
+                (s.Type == BoxType.Slanted ? ", an den Knickkanten der Schräge bleibt dann außen ein schmaler Spalt)" : ")") + "");
         sb.AppendLine($"- beschriftung = {(s.Labels ? "true" : "false")}");
         sb.AppendLine("- ausschnitte = " + CutoutsToJson(s));
         sb.AppendLine();
         sb.AppendLine("Ausschnitte sind Öffnungen in den Platten (Fenster, Türen, Schlitze, Kabellöcher). Regeln:");
         sb.AppendLine("- \"ausschnitte\" ist immer die vollständige neue Liste. Vorhandene, die bleiben sollen, wieder anführen; [] entfernt alle.");
-        sb.AppendLine("- Rechteck: {\"platte\":\"vorne\",\"form\":\"rechteck\",\"links\":10,\"unten\":0,\"breite\":50,\"hoehe\":38}");
+        if (board)
+        {
+            sb.AppendLine("- Die einzige Platte heißt \"platte\". Ausschnitte kommen zusätzlich zum Lochraster, Rasterlöcher im Weg entfallen von selbst. Die ganze Platte kann nicht entfallen.");
+        }
+        sb.AppendLine("- Rechteck: {\"platte\":\"" + (board ? "platte" : "vorne") + "\",\"form\":\"rechteck\",\"links\":10,\"unten\":0,\"breite\":50,\"hoehe\":38}");
         sb.AppendLine("- Rechtecke können mit \"radius\" abgerundete Ecken haben, höchstens die halbe Schmalseite. Langloch 30 × 80 mm: \"breite\":30,\"hoehe\":80,\"radius\":15.");
-        sb.AppendLine("- Reicht ein Rechteck bis an den Rand, werden die Zinken der Nachbarplatten dort aufgefüllt (\"zinken\":\"auffuellen\", Standard) oder abgeschnitten (\"zinken\":\"abschneiden\"). Gib \"zinken\" bei neuen Ausschnitten nur an, wenn der Benutzer es gesagt hat, sonst fragt BullBox selbst nach. Bei vorhandenen Ausschnitten übernimm den Wert.");
-        sb.AppendLine("- Fehlt die Position, setze die Öffnung mittig auf die Platte. Fehlt die Platte, frage in \"antwort\" nach und ändere nichts.");
-        sb.AppendLine("- Kreis: {\"platte\":\"hinten\",\"form\":\"kreis\",\"mitte_x\":20,\"mitte_y\":30,\"durchmesser\":8}");
-        sb.AppendLine("- platte: vorne, hinten, links, rechts, oben, unten. Alles in mm, von außen auf die Platte gesehen, ab den Innenkanten der Box.");
-        sb.AppendLine("- Bei \"oben\" ist die Unterkante vorne, bei \"unten\" ist die Unterkante hinten.");
+        if (!board) sb.AppendLine("- Reicht ein Rechteck bis an den Rand, werden die Zinken der Nachbarplatten dort aufgefüllt (\"zinken\":\"auffuellen\", Standard) oder abgeschnitten (\"zinken\":\"abschneiden\"). Gib \"zinken\" bei neuen Ausschnitten nur an, wenn der Benutzer es gesagt hat, sonst fragt BullBox selbst nach. Bei vorhandenen Ausschnitten übernimm den Wert.");
+        sb.AppendLine("- Fehlt die Position, setze die Öffnung mittig auf die Platte. " + (board ? "" : "Fehlt die Platte, frage in \"antwort\" nach und ändere nichts."));
+        sb.AppendLine("- Kreis: {\"platte\":\"" + (board ? "platte" : "hinten") + "\",\"form\":\"kreis\",\"mitte_x\":20,\"mitte_y\":30,\"durchmesser\":8}");
+        sb.AppendLine("- platte: " + string.Join(", ", s.PartNames.Select(Key)) + ". Alles in mm, von außen auf die Platte gesehen, ab den " + (board ? "Kanten der Platte." : "Innenkanten der Box."));
+        if (!board) sb.AppendLine("- Bei \"oben\" ist die Unterkante vorne, bei \"unten\" ist die Unterkante hinten.");
         sb.AppendLine("- Über die ganze Breite oder Höhe: \"breite\":\"voll\" bzw. \"hoehe\":\"voll\".");
-        sb.AppendLine("- Offene Seite ohne Platte (zum Beispiel oben offen, ohne Deckel): {\"platte\":\"oben\",\"form\":\"offen\"}. Die Zinken der Nachbarplatten passt BullBox selbst an, die Maße dafür nicht ändern.");
-        sb.AppendLine($"- Abstand zum Rand ist entweder 0 (Öffnung geht durch den Rand, die Zinken passt BullBox selbst an) oder mindestens {Number(s.Thickness)}. Kreise dürfen den Rand nicht berühren.");
-        foreach (string part in Cutout.PartNames)
-            sb.AppendLine($"- Platte {part.ToLowerInvariant()}: {Number(s.PartSize(part).Width)} breit, {Number(s.PartSize(part).Height)} hoch");
+        if (!board) sb.AppendLine("- Offene Seite ohne Platte (zum Beispiel oben offen, ohne Deckel): {\"platte\":\"oben\",\"form\":\"offen\"}. Die Zinken der Nachbarplatten passt BullBox selbst an, die Maße dafür nicht ändern.");
+        sb.AppendLine($"- Abstand zum Rand ist entweder 0 (Öffnung geht durch den Rand) oder mindestens {Number(s.Thickness)}. Kreise dürfen den Rand nicht berühren.");
+        if (s.Type == BoxType.Slanted)
+        {
+            sb.AppendLine("- Bei \"schraege\" ist die Unterkante vorne an der Vorderwand, die Höhe wird entlang der Schräge gemessen.");
+            sb.AppendLine("- An den beiden Knickkanten reichen die Zinken tief in die Platten. Abstand dort entweder 0 oder mindestens: " +
+                $"vorne oben und schraege unten {Number(Math.Ceiling((s.FrontJointDepth + s.Thickness) * 10) / 10)}, schraege oben und oben unten {Number(Math.Ceiling((s.TopJointDepth + s.Thickness) * 10) / 10)}.");
+            sb.AppendLine($"- Die Platten links und rechts sind fünfeckig. Ausschnitte müssen dort rundum mindestens {Number(s.Thickness)} mm innerhalb liegen, auch von der Schräge. Möglich ist sonst nur \"offen\".");
+        }
+        foreach (string part in s.PartNames)
+            sb.AppendLine($"- Platte {Key(part)}: {Number(s.PartSize(part).Width)} breit, {Number(s.PartSize(part).Height)} hoch");
 
         var lines = history.ToList();
         if (lines.Count > 0)
@@ -91,7 +141,7 @@ public static class BoxAssistant
             var log = new List<string>();
             var ask = new List<Cutout>();
             var de = CultureInfo.GetCultureInfo("de-AT");
-            foreach (Field f in Numbers)
+            foreach (Field f in FieldsOf(current))
             {
                 if (!changes.TryGetProperty(f.Key, out JsonElement v) || v.ValueKind != JsonValueKind.Number) continue;
                 double old = f.Get(next), value = v.GetDouble();
@@ -109,9 +159,14 @@ public static class BoxAssistant
                 next.Labels = labels;
                 log.Add(labels ? "Beschriftung ein" : "Beschriftung aus");
             }
+            if (next.Type != BoxType.Pegboard && TryBool(changes, "zinken_abschleifen", out bool sand) && sand != next.SandFingers)
+            {
+                next.SandFingers = sand;
+                log.Add(sand ? "Zinken zum Abschleifen (0,3 mm länger)" : "Zinken bündig");
+            }
             if (changes.TryGetProperty("ausschnitte", out JsonElement cutouts))
             {
-                List<Cutout>? list = ParseCutouts(cutouts, out List<Cutout> unspecified);
+                List<Cutout>? list = ParseCutouts(cutouts, current.PartNames, out List<Cutout> unspecified);
                 if (list == null)
                     return NoChange(reply + "\nDer Vorschlag wurde nicht übernommen: Die Angaben zu den Ausschnitten waren unvollständig.");
                 log.AddRange(next.Cutouts.Except(list).Select(c => "Ausschnitt entfernt – " + c.Describe()));
@@ -119,8 +174,7 @@ public static class BoxAssistant
                 next.Cutouts = list;
                 foreach (Cutout c in unspecified)
                 {
-                    var (w, h) = next.PartSize(c.Part);
-                    if (c.AffectsNeighbours(w, h)) ask.Add(c);
+                    if (next.AffectsNeighbours(c)) ask.Add(c);
                 }
             }
 
@@ -140,15 +194,12 @@ public static class BoxAssistant
 
     private static string CutoutsToJson(BoxSettings s)
     {
-        string Fingers(Cutout c)
-        {
-            var (w, h) = s.PartSize(c.Part);
-            return !c.AffectsNeighbours(w, h) ? "" : c.TrimFingers ? ",\"zinken\":\"abschneiden\"" : ",\"zinken\":\"auffuellen\"";
-        }
+        string Fingers(Cutout c) =>
+            !s.AffectsNeighbours(c) ? "" : c.TrimFingers ? ",\"zinken\":\"abschneiden\"" : ",\"zinken\":\"auffuellen\"";
         string Size(double? v) => v == null ? "\"voll\"" : Number(v.Value);
         return "[" + string.Join(",", s.Cutouts.Select(c =>
         {
-            string part = c.Part.ToLowerInvariant();
+            string part = Key(c.Part);
             if (c.Shape == CutoutShape.Rectangle && c.Width == null && c.Height == null)
                 return $"{{\"platte\":\"{part}\",\"form\":\"offen\"}}";
             return c.Shape == CutoutShape.Circle
@@ -158,7 +209,7 @@ public static class BoxAssistant
     }
 
     /// <summary>Liefert null, wenn ein Eintrag nicht eindeutig ist; dann wird gar nichts übernommen.</summary>
-    private static List<Cutout>? ParseCutouts(JsonElement array, out List<Cutout> unspecified)
+    private static List<Cutout>? ParseCutouts(JsonElement array, IReadOnlyList<string> parts, out List<Cutout> unspecified)
     {
         unspecified = new List<Cutout>();
         if (array.ValueKind != JsonValueKind.Array) return null;
@@ -167,7 +218,7 @@ public static class BoxAssistant
         {
             if (e.ValueKind != JsonValueKind.Object) return null;
             string? name = TextOf(e, "platte"), shape = TextOf(e, "form");
-            string? part = Cutout.PartNames.FirstOrDefault(p => p.Equals(name, StringComparison.OrdinalIgnoreCase));
+            string? part = name == null ? null : parts.FirstOrDefault(p => Key(p) == Key(name));
             if (part == null) return null;
 
             if (shape == "offen")

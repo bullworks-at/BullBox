@@ -50,7 +50,9 @@ public static class Polygon
                 Pt a = p[(i + p.Count - 1) % p.Count], b = p[i], c = p[(i + 1) % p.Count];
                 bool sameX = Math.Abs(a.X - b.X) < Eps && Math.Abs(b.X - c.X) < Eps;
                 bool sameY = Math.Abs(a.Y - b.Y) < Eps && Math.Abs(b.Y - c.Y) < Eps;
-                if (sameX || sameY || (b - c).Length < Eps)
+                Pt ab = b - a, bc = c - b;
+                bool straight = Math.Abs(ab.X * bc.Y - ab.Y * bc.X) < Eps * (ab.Length + bc.Length) && ab.X * bc.X + ab.Y * bc.Y > 0;
+                if (sameX || sameY || straight || bc.Length < Eps)
                 {
                     p.RemoveAt(i);
                     changed = true;
@@ -90,19 +92,30 @@ public static class Polygon
     public static List<Trapezoid> ToTrapezoids(IReadOnlyList<IReadOnlyList<Pt>> loops)
     {
         List<double> ys = Distinct(loops.SelectMany(l => l).Select(p => p.Y));
+        var edges = new List<(Pt A, Pt B, double Low, double High)>();
+        foreach (IReadOnlyList<Pt> p in loops)
+            for (int i = 0; i < p.Count; i++)
+            {
+                Pt a = p[i], b = p[(i + 1) % p.Count];
+                if (a.Y != b.Y) edges.Add((a, b, Math.Min(a.Y, b.Y), Math.Max(a.Y, b.Y)));
+            }
+        edges.Sort((l, r) => l.Low.CompareTo(r.Low));
+
+        // Von unten nach oben nur die Kanten mitführen, die den Streifen kreuzen
+        var active = new List<(Pt A, Pt B, double Low, double High)>();
+        int next = 0;
         var result = new List<Trapezoid>();
         for (int k = 0; k + 1 < ys.Count; k++)
         {
             double y0 = ys[k], y1 = ys[k + 1], mid = (y0 + y1) / 2;
+            while (next < edges.Count && edges[next].Low < mid) active.Add(edges[next++]);
+            active.RemoveAll(e => e.High <= mid);
             var sides = new List<(double Mid, double Low, double High)>();
-            foreach (IReadOnlyList<Pt> p in loops)
-                for (int i = 0; i < p.Count; i++)
-                {
-                    Pt a = p[i], b = p[(i + 1) % p.Count];
-                    if (Math.Min(a.Y, b.Y) >= mid || Math.Max(a.Y, b.Y) <= mid) continue;
-                    double At(double y) => a.X + (b.X - a.X) * (y - a.Y) / (b.Y - a.Y);
-                    sides.Add((At(mid), At(y0), At(y1)));
-                }
+            foreach (var (a, b, _, _) in active)
+            {
+                double At(double y) => a.X + (b.X - a.X) * (y - a.Y) / (b.Y - a.Y);
+                sides.Add((At(mid), At(y0), At(y1)));
+            }
             sides.Sort((l, r) => l.Mid.CompareTo(r.Mid));
             for (int i = 0; i + 1 < sides.Count; i += 2)
                 result.Add(new Trapezoid(y0, y1, sides[i].Low, sides[i + 1].Low, sides[i].High, sides[i + 1].High));
@@ -175,11 +188,10 @@ public static class Polygon
         return loops;
     }
 
-    /// <summary>Rundet die Innenecken ab, die an den angegebenen Punkten liegen.</summary>
-    public static List<Pt> RoundCorners(List<Pt> p, IReadOnlyList<(Pt Corner, double Radius)> corners)
+    /// <summary>Rundet die Innenecken (outer: die Außenecken) ab, die an den angegebenen Punkten liegen.</summary>
+    public static List<Pt> RoundCorners(List<Pt> p, IReadOnlyList<(Pt Corner, double Radius)> corners, bool outer = false)
     {
         if (corners.Count == 0) return p;
-        const int steps = 32;
         var result = new List<Pt>();
         for (int i = 0; i < p.Count; i++)
         {
@@ -188,12 +200,14 @@ public static class Polygon
             radius = Math.Min(radius, Math.Min(toPrevious.Length, toNext.Length));
             // Rechtsknick = Innenecke; Außenecken bleiben scharf
             bool inner = toPrevious.X * toNext.Y - toPrevious.Y * toNext.X > 0;
-            if (radius <= 0 || !inner)
+            if (radius <= 0 || inner == outer)
             {
                 result.Add(b);
                 continue;
             }
             Pt u = Unit(toPrevious), v = Unit(toNext), center = b + (u + v) * radius;
+            // Kleine Radien brauchen weniger Zwischenpunkte; Abweichung vom Kreis unter 0,02 mm
+            int steps = Math.Clamp((int)Math.Ceiling(radius * 3), 8, 32);
             for (int k = 0; k <= steps; k++)
             {
                 double a = Math.PI / 2 * k / steps;

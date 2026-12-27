@@ -4,9 +4,10 @@ using System.Linq;
 
 namespace BullBox.Core;
 
-/// <summary>Rechnet zwischen Raumkoordinaten der Box und Bildpunkten um. AxisX/Y/Z sind die gedrehten Achsen der Box.</summary>
+/// <summary>Rechnet zwischen Raumkoordinaten der Box und Bildpunkten um. AxisX/Y/Z sind die gedrehten Achsen der Box,
+/// Pan ist ihre Verschiebung nach rechts und oben.</summary>
 public sealed record Projector(Vec3 AxisX, Vec3 AxisY, Vec3 AxisZ, Vec3 Center,
-                               double Distance, double FieldOfView, double Width, double Height)
+                               double Distance, double FieldOfView, double Width, double Height, Pt Pan = default)
 {
     // Bildpunkte je Längeneinheit im Abstand 1; der Blickwinkel gilt wie in WPF waagrecht
     private double Focal => Width / 2 / Math.Tan(FieldOfView * Math.PI / 360);
@@ -16,7 +17,7 @@ public sealed record Projector(Vec3 AxisX, Vec3 AxisY, Vec3 AxisZ, Vec3 Center,
         Vec3 q = p - Center;
         Vec3 c = AxisX * q.X + AxisY * q.Y + AxisZ * q.Z;
         double f = Focal / (Distance - c.Z);
-        return new Pt(Width / 2 + c.X * f, Height / 2 - c.Y * f);
+        return new Pt(Width / 2 + (c.X + Pan.X) * f, Height / 2 - (c.Y + Pan.Y) * f);
     }
 
     /// <summary>Entfernung von der Kamera in Blickrichtung.</summary>
@@ -31,7 +32,7 @@ public sealed record Projector(Vec3 AxisX, Vec3 AxisY, Vec3 AxisZ, Vec3 Center,
     {
         Vec3 Back(Vec3 c) => new(Vec3.Dot(AxisX, c), Vec3.Dot(AxisY, c), Vec3.Dot(AxisZ, c));
         var direction = new Vec3((screen.X - Width / 2) / Focal, (Height / 2 - screen.Y) / Focal, -1);
-        return (Back(new Vec3(0, 0, Distance)) + Center, Back(direction));
+        return (Back(new Vec3(-Pan.X, -Pan.Y, Distance)) + Center, Back(direction));
     }
 }
 

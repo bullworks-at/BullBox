@@ -20,10 +20,8 @@ if not errorlevel 1 (
     goto warten
 )
 
-rem Neueste Version der Designvorlage holen (siehe bullworks-design.json); ohne sie wird mit der vorhandenen gebaut
-if exist "%~dp0bullworks-design.json" (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "$p='%~dp0'.TrimEnd('\'); $d=$p; while ($d -and -not (Test-Path (Join-Path $d 'bullworks-design\design-update.ps1'))) { $d = Split-Path $d -Parent }; if ($d) { & (Join-Path $d 'bullworks-design\design-update.ps1') -Project $p; exit $LASTEXITCODE } else { Write-Host 'Designvorlage: Ordner bullworks-design nicht gefunden - bitte das Repo bullworks-design neben deine Projekte klonen.'; exit 1 }"
-)
+rem Pruefen, ob sich die Designvorlage geaendert hat (GitHub und lokaler Ordner bullworks-design)
+powershell -NoProfile -ExecutionPolicy Bypass -File "Design\design-pruefen.ps1"
 
 dotnet publish BullBox.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
 if errorlevel 1 (

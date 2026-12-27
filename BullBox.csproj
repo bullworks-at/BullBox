@@ -9,6 +9,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>BullBox</RootNamespace>
     <AssemblyName>BullBox</AssemblyName>
+    <ApplicationIcon>Assets/BullBox.ico</ApplicationIcon>
     <Version>0.1.1</Version>
     <Company>bullworks-at</Company>
     <DefaultItemExcludes>$(DefaultItemExcludes);publish/**</DefaultItemExcludes>

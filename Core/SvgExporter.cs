@@ -14,7 +14,7 @@ public static class SvgExporter
         string w = N(plan.Width), h = N(plan.Height);
         sb.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         sb.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}mm\" height=\"{h}mm\" viewBox=\"0 0 {w} {h}\">\n");
-        sb.Append("  <title>BullBox – Geschlossene Kiste</title>\n");
+        sb.Append($"  <title>BullBox – {plan.Title}</title>\n");
         sb.Append("  <g id=\"Schnitt\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.1\">\n");
         foreach (CutPath cut in plan.Cuts)
             sb.Append($"    <path d=\"{PathData(cut)}\"/>\n");

@@ -10,8 +10,8 @@ public sealed record CutPath(List<Pt> Points, bool Closed);
 /// <summary>Beschriftung, mittig um X/Y, höchstens MaxWidth breit.</summary>
 public sealed record PlanLabel(string Text, double X, double Y, double Size, double MaxWidth);
 
-/// <summary>Maß an einer Platte von A nach B; Side zeigt, auf welche Seite die Maßlinie gehört.</summary>
-public sealed record PlanDimension(Pt A, Pt B, Pt Side, bool Outer)
+/// <summary>Maß an einer Platte von A nach B; Side zeigt, auf welche Seite die Maßlinie gehört, Note ergänzt den Text.</summary>
+public sealed record PlanDimension(Pt A, Pt B, Pt Side, bool Outer, string Note = "")
 {
     public double Length => (B - A).Length;
 }
@@ -21,6 +21,7 @@ public sealed class Plan
 {
     private double Gap { get; init; }
 
+    public string Title { get; private init; } = "";
     public double Width { get; private set; }
     public double Height { get; private set; }
     public List<CutPath> Cuts { get; } = new();
@@ -33,10 +34,10 @@ public sealed class Plan
 
     public static Plan Create(IReadOnlyList<Part> parts, BoxSettings s, double gap = 8)
     {
-        var plan = new Plan { Gap = gap };
+        var plan = new Plan { Gap = gap, Title = s.Type.Title() };
         double y = gap;
         y = plan.AddRow(parts.Take(4), y, s);
-        y = plan.AddRow(parts.Skip(4), y, s);
+        if (parts.Count > 4) y = plan.AddRow(parts.Skip(4), y, s);
 
         if (s.Reference > 0)
         {
@@ -80,7 +81,7 @@ public sealed class Plan
                 Cuts.AddRange(WithTabs(points.Select(p => Place(p.X, p.Y)).ToList(), isHole ? 0 : s.Tabs));
             Shapes.AddRange(part.AllLoops().Select(l => l.Select(p => Place(p.X, p.Y)).ToList()));
             Centers.AddRange(part.Circles.Select(c => Place(c.Center.X, c.Center.Y)));
-            AddDimensions(part, Place);
+            AddDimensions(part, Place, s);
             if (s.Labels)
             {
                 PlanLabel label = LabelFor(part, 8);
@@ -94,11 +95,29 @@ public sealed class Plan
         return bottom + Gap;
     }
 
-    /// <summary>Außen: die ganze Platte mit Zinken. Innen: der Teil, der den Innenraum begrenzt.</summary>
-    private void AddDimensions(Part part, Func<double, double, Pt> place)
+    /// <summary>Außen: die ganze Platte mit Zinken, ohne die Zugabe zum Abschleifen. Innen: der Teil, der den Innenraum begrenzt.</summary>
+    private void AddDimensions(Part part, Func<double, double, Pt> place, BoxSettings s)
     {
+        if (part.InnerShape is { } inner && part.OuterShape is { } outer)
+        {
+            // Fünfeck: jede Kante der Kontur einzeln, auch die Schräge mit ihrem Winkel
+            foreach (var (shape, isOuter) in new[] { (outer, true), (inner, false) })
+                for (int i = 0; i < shape.Count; i++)
+                {
+                    Pt a = shape[i], b = shape[(i + 1) % shape.Count], d = (b - a) * (1 / (b - a).Length);
+                    Pt side = isOuter ? new Pt(d.Y, d.X) : new Pt(-d.Y, -d.X);
+                    Dimensions.Add(new PlanDimension(place(a.X, a.Y), place(b.X, b.Y), side, isOuter, i == part.SlopeEdge ? SlopeNote(d) : ""));
+                }
+            return;
+        }
         List<Pt> all = part.Loops.SelectMany(l => l).ToList();
         double x0 = all.Min(p => p.X), x1 = all.Max(p => p.X), y0 = all.Min(p => p.Y), y1 = all.Max(p => p.Y);
+        if (s.SandFingers)
+        {
+            // Fertiges Maß nach dem Abschleifen
+            double t = s.Thickness;
+            (x0, x1, y0, y1) = (Math.Max(x0, -t), Math.Min(x1, part.InnerWidth + t), Math.Max(y0, -t), Math.Min(y1, part.InnerHeight + t));
+        }
         Dimensions.Add(new PlanDimension(place(x0, y0), place(x1, y0), new Pt(0, 1), true));
         Dimensions.Add(new PlanDimension(place(x0, y0), place(x0, y1), new Pt(-1, 0), true));
 
@@ -108,6 +127,10 @@ public sealed class Plan
         Dimensions.Add(new PlanDimension(place(u0, v0), place(u1, v0), new Pt(0, -1), false));
         Dimensions.Add(new PlanDimension(place(u0, v0), place(u0, v1), new Pt(1, 0), false));
     }
+
+    /// <summary>Neigung einer Kante gegen die Waagrechte, als Zusatz zum Maß.</summary>
+    public static string SlopeNote(Pt direction) => string.Format(CultureInfo.GetCultureInfo("de-AT"), " / {0:0.#}°",
+        Math.Atan2(Math.Abs(direction.Y), Math.Abs(direction.X)) * 180 / Math.PI);
 
     /// <summary>Beschriftung in Plattenkoordinaten: mittig, bei Öffnungen dort, wo am meisten Platz ist.</summary>
     public static PlanLabel LabelFor(Part part, double maxSize)

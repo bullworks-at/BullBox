@@ -14,6 +14,7 @@ public partial class MainWindow : Window
 {
     private readonly AppSettings _settings = SettingsStore.Load();
     private readonly DesignSession _design;
+    private readonly Navigation3D _navigation = new(); // 3D-Maus
     private readonly StartView _start;
     private readonly EditorView _editor;
 
@@ -21,14 +22,15 @@ public partial class MainWindow : Window
     {
         ThemeManager.Apply(_settings.Theme); // vor dem Aufbau, damit alle Ressourcen da sind
         SourceInitialized += (_, _) => ThemeManager.ColorTitleBar(this);
+        Closed += (_, _) => _navigation.Dispose();
         InitializeComponent();
         _design = new DesignSession(_settings);
         _start = new StartView(_settings, _design);
         _editor = new EditorView(_settings, _design);
 
-        _start.BoxSelected += () =>
+        _start.BoxSelected += type =>
         {
-            _design.New();
+            _design.New(type);
             ShowEditor();
         };
         _start.RecentSelected += Open;
@@ -46,8 +48,13 @@ public partial class MainWindow : Window
             if (!ConfirmLeave()) e.Cancel = true;
             else SettingsStore.Save(_settings);
         };
+        _editor.ViewChanged += UpdateNavigation;
+        Loaded += (_, _) => _navigation.Connect();
         ShowStart();
     }
+
+    private void UpdateNavigation() =>
+        _navigation.ActiveView = ReferenceEquals(Host.Content, _editor) ? _editor.ActiveView : null;
 
     private void ShowStart()
     {
@@ -65,7 +72,7 @@ public partial class MainWindow : Window
 
     private void ShowPresets(bool forDesign)
     {
-        var view = new PresetsView(_settings, forDesign);
+        var view = new PresetsView(_settings, forDesign, _navigation.IsConnected);
         view.Done += () =>
         {
             SettingsStore.Save(_settings);
@@ -73,14 +80,19 @@ public partial class MainWindow : Window
             {
                 _editor.Reload();
                 Host.Content = _editor;
+                UpdateNavigation();
             }
             else ShowStart();
         };
         Host.Content = view;
+        UpdateNavigation();
     }
 
-    private void UpdateTitle() => Title = ReferenceEquals(Host.Content, _start)
-        ? "BullBox" : $"{_design.Name}{(_design.IsDirty ? "*" : "")} – BullBox";
+    private void UpdateTitle()
+    {
+        Title = ReferenceEquals(Host.Content, _start) ? "BullBox" : $"{_design.Name}{(_design.IsDirty ? "*" : "")} – BullBox";
+        UpdateNavigation();
+    }
 
     private void AskAndOpen()
     {

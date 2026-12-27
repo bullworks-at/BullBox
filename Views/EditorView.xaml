@@ -11,6 +11,7 @@
         <Border Background="{DynamicResource bw-panel}" BorderBrush="{DynamicResource bw-line}" BorderThickness="0,0,1,0" Margin="0,0,8,0" />
         <DockPanel Margin="20">
             <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                <Button x:Name="ToggleButton" HorizontalAlignment="Stretch" Margin="0,0,0,8" Click="OnToggle" />
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -39,14 +40,31 @@
             <ScrollViewer x:Name="LeftScroll" VerticalScrollBarVisibility="Auto">
                 <views:FillHost Margin="0,0,8,0" ViewportHeight="{Binding ViewportHeight, ElementName=LeftScroll}">
                 <StackPanel>
-                    <Button Content="← Boxentypen" HorizontalAlignment="Left" Click="OnBack" />
-                    <TextBlock Text="Geschlossene Kiste" Style="{StaticResource H1}" Margin="0,16,0,2" />
+                    <Button Content="← Startseite" HorizontalAlignment="Left" Click="OnBack" />
+                    <TextBlock x:Name="TypeText" TextWrapping="Wrap" Style="{StaticResource H1}" Margin="0,16,0,2" />
                     <TextBlock x:Name="NameText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource bw-muted}" Margin="0,0,0,16" />
-                    <DockPanel Margin="0,0,0,16">
+                    <UniformGrid x:Name="BoardFields" Rows="1" Margin="0,0,0,12" />
+                    <StackPanel x:Name="MarginPanel" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="Ränder in mm" Style="{StaticResource H3}" VerticalAlignment="Center" />
+                            <views:InfoIcon Title="Ränder" Margin="4,0,0,0"
+                                            Text="Abstand von der Mitte der äußersten Löcher bis zur Plattenkante, 15 bis 100 mm.&#10;&#10;Üblich sind 20 mm. Dann läuft das Raster weiter, wenn Platten aneinanderstoßen. Oben sind 30 mm voreingestellt: Mit 17 Reihen ergibt das die 37 cm hohe Platte.&#10;&#10;Der Pfeil neben einem Feld setzt den Rand auf den Standardwert zurück." />
+                        </StackPanel>
+                        <UniformGrid x:Name="MarginFields" Columns="2" />
+                    </StackPanel>
+                    <DockPanel x:Name="SizePanel" Margin="0,0,0,16">
                         <TextBlock DockPanel.Dock="Right" Text="mm" VerticalAlignment="Bottom" Margin="0,0,0,8" />
                         <UniformGrid x:Name="Fields" Rows="1" />
                     </DockPanel>
-                    <Button x:Name="ToggleButton" HorizontalAlignment="Stretch" Margin="0,0,0,12" Click="OnToggle" />
+                    <DockPanel x:Name="SlopePanel" Margin="0,0,0,16">
+                        <TextBlock DockPanel.Dock="Right" Text="mm" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                        <UniformGrid x:Name="SlopeFields" Rows="1" />
+                    </DockPanel>
+                    <StackPanel x:Name="SandPanel" Orientation="Horizontal" Margin="0,0,0,12">
+                        <CheckBox x:Name="SandBox" Content="Zinken zum Abschleifen" VerticalAlignment="Center" Click="OnSand" />
+                        <views:InfoIcon Title="Zinken zum Abschleifen" Margin="4,0,0,0"
+                                        Text="Ein: Alle Zinken sind 0,3 mm länger und stehen außen etwas über. Nach dem Kleben schleifst du sie bündig, dabei verschwinden auch die Brandspuren. Die angezeigten Maße gelten für die fertig geschliffene Box.&#10;&#10;Aus: Die Zinken schließen gleich bündig ab.&#10;&#10;Bei der Kiste mit Schräge sind die Zinken an den beiden Knickkanten zum Abschleifen noch länger, damit außen kein Spalt bleibt. Ausgeschaltet bleibt dort ein schmaler keilförmiger Spalt, weil der Laser nur senkrecht schneidet." />
+                    </StackPanel>
                     <CheckBox x:Name="OutsideBox" Content="Maße sind Außenmaße" Margin="0,0,0,12" Click="OnOutside" />
                     <StackPanel x:Name="CutoutPanel" Margin="0,0,0,12">
                         <TextBlock Text="Ausschnitte" FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -74,7 +92,7 @@
             <Grid x:Name="Displays">
                 <views:PlanView x:Name="PlanArea" />
                 <DockPanel x:Name="Area3D" Visibility="Collapsed">
-                    <DockPanel DockPanel.Dock="Bottom" Margin="20,8,20,16">
+                    <DockPanel x:Name="ExplodePanel" DockPanel.Dock="Bottom" Margin="20,8,20,16">
                         <TextBlock Text="Auseinanderziehen" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <Slider x:Name="ExplodeSlider" Minimum="0" Maximum="80" VerticalAlignment="Center"
                                 ValueChanged="OnExplode" AutomationProperties.Name="Auseinanderziehen" />

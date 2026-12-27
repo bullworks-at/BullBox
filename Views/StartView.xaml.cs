@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using BullBox.Core;
 
 namespace BullBox.Views;
@@ -15,7 +16,7 @@ public partial class StartView : UserControl
     private readonly AppSettings _settings;
     private readonly DesignSession _design;
 
-    public event Action? BoxSelected;
+    public event Action<BoxType>? BoxSelected;
     public event Action? PresetsRequested;
     public event Action? OpenRequested;
     public event Action<string>? RecentSelected;
@@ -25,7 +26,6 @@ public partial class StartView : UserControl
         _settings = settings;
         _design = design;
         InitializeComponent();
-        RefreshRecent();
     }
 
     /// <summary>Baut die Liste der letzten Entwürfe neu auf.</summary>
@@ -40,12 +40,21 @@ public partial class StartView : UserControl
     {
         string details;
         bool usable = true;
+        var picture = new Image
+        {
+            Width = Thumbnail.Width,
+            Height = Thumbnail.Height,
+            Margin = new Thickness(0, 0, 16, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
         try
         {
             BoxSettings s = DesignFile.Read(path);
-            details = string.Format(German, "{0:0.##} × {1:0.##} × {2:0.##} mm {3}, Material {4:0.##} mm",
-                s.Width, s.Depth, s.Height, s.Outside ? "außen" : "innen", s.Thickness);
-            details += "   ·   " + File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm", German);
+            details = string.Format(German, "{0} mm{1}, Material {2:0.##} mm", s.SizeText(German, " × "),
+                s.Type == BoxType.Pegboard ? "" : s.Outside ? " außen" : " innen", s.Thickness);
+            ShowPicture(picture, path, s);
+            details = s.Type.Title() + "   ·   " + details + "   ·   " + File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm", German);
         }
         catch (DesignException e)
         {
@@ -53,7 +62,7 @@ public partial class StartView : UserControl
             usable = false;
         }
 
-        var text = new StackPanel();
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = Path.GetFileNameWithoutExtension(path), FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         text.Children.Add(new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap });
         var folder = new TextBlock { Text = Path.GetDirectoryName(path), TextTrimming = TextTrimming.CharacterEllipsis };
@@ -61,9 +70,14 @@ public partial class StartView : UserControl
         folder.TextWrapping = TextWrapping.NoWrap;
         text.Children.Add(folder);
 
+        var content = new DockPanel();
+        DockPanel.SetDock(picture, Dock.Left);
+        content.Children.Add(picture);
+        content.Children.Add(text);
+
         var open = new Button
         {
-            Content = text,
+            Content = content,
             IsEnabled = usable,
             MinWidth = 420,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -88,7 +102,12 @@ public partial class StartView : UserControl
         return row;
     }
 
-    private void OnClosedBox(object sender, RoutedEventArgs e) => BoxSelected?.Invoke();
+    /// <summary>Trägt das 3D-Bild nach, sobald es fertig ist. Bis dahin bleibt sein Platz frei, damit nichts springt.</summary>
+    private static async void ShowPicture(Image target, string path, BoxSettings box) => target.Source = await Thumbnail.Load(path, box);
+
+    private void OnClosedBox(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Closed);
+    private void OnSlantedBox(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Slanted);
+    private void OnPegboard(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Pegboard);
     private void OnPresets(object sender, RoutedEventArgs e) => PresetsRequested?.Invoke();
     private void OnOpen(object sender, RoutedEventArgs e) => OpenRequested?.Invoke();
 }

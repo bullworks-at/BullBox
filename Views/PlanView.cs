@@ -7,7 +7,7 @@ using BullBox.Core;
 namespace BullBox.Views;
 
 /// <summary>2D-Ansicht des Schnittplans. Mausrad zoomt, Ziehen verschiebt, Doppelklick passt ein; beim Messen setzt ein Klick Punkte.</summary>
-public sealed class PlanView : FrameworkElement
+public sealed class PlanView : FrameworkElement, INavigationView
 {
     private Plan? _plan;
     private double _zoom = 1;
@@ -89,7 +89,7 @@ public sealed class PlanView : FrameworkElement
                 if (mode != DimensionMode.Both && d.Outer != (mode == DimensionMode.Outer)) continue;
                 DimensionDrawing.Line(dc, ToScreen(d.A), ToScreen(d.B), new Vector(d.Side.X, d.Side.Y) * (d.Outer ? 16 : 20),
                     d.Outer ? DimensionDrawing.Outer : DimensionDrawing.Inner, Brushes.White,
-                    DimensionDrawing.Millimeters(d.Length), dpi);
+                    DimensionDrawing.Millimeters(d.Length) + d.Note, dpi);
             }
 
         if (!_measuring) return;
@@ -116,6 +116,55 @@ public sealed class PlanView : FrameworkElement
             _plan.Shapes, _plan.Centers, 12 / scale, 8 / scale);
     }
 
+    public void ResetView()
+    {
+        _zoom = 1;
+        _pan = new Vector();
+        InvalidateVisual();
+    }
+
+    // ---- 3D-Maus: der Plan liegt in der Ebene Z = 0, Y nach oben ----
+
+    public bool Is3D => false;
+
+    public CameraPose Camera
+    {
+        get
+        {
+            var (scale, left, top) = Layout();
+            return new CameraPose(new Vec3(1, 0, 0), new Vec3(0, 1, 0), new Vec3(0, 0, 1),
+                new Vec3((ActualWidth / 2 - left) / scale, (top - ActualHeight / 2) / scale, 0));
+        }
+        set
+        {
+            double scale = Layout().Scale;
+            _pan = new Vector(_plan!.Width / 2 - value.Position.X, _plan.Height / 2 + value.Position.Y) * scale;
+            _hover = null;
+            InvalidateVisual();
+        }
+    }
+
+    public (double Width, double Height) HalfSize
+    {
+        get
+        {
+            double scale = Layout().Scale;
+            return (ActualWidth / 2 / scale, ActualHeight / 2 / scale);
+        }
+    }
+
+    public void SetHalfWidth(double width)
+    {
+        if (width <= 0 || ActualWidth <= 0) return;
+        double old = _zoom;
+        _zoom = Math.Clamp(ActualWidth / 2 / width / FitScale, 0.5, 40);
+        _pan *= _zoom / old;
+        _hover = null;
+        InvalidateVisual();
+    }
+
+    public (Vec3 Min, Vec3 Max) Extents => (new Vec3(0, -_plan!.Height, -1), new Vec3(_plan.Width, 0, 0));
+
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         double old = _zoom;
@@ -132,9 +181,7 @@ public sealed class PlanView : FrameworkElement
     {
         if (e.ClickCount == 2 && !_measuring)
         {
-            _zoom = 1;
-            _pan = new Vector();
-            InvalidateVisual();
+            ResetView();
             return;
         }
         _last = _down = e.GetPosition(this);

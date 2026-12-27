@@ -29,7 +29,7 @@ rem  Beschreibung für den nächsten Upload. Claude hält diesen Text bei jeder
 rem  Änderung aktuell. Ist er leer, fragt push.bat nach.
 rem  Bitte ohne Klammern, Ausrufezeichen, Und-Zeichen, spitze Klammern und Umlaute.
 rem ---------------------------------------------------------------
-set "BESCHREIBUNG=push.bat nach dem Schema von BullDeck - Vergleich mit Versionen, Holen von GitHub, Version als eigener Commit, Release mit EXE"
+set "BESCHREIBUNG=Neue Typen Kiste mit Schraege und SKADIS Lochplatte, 3D-Bilder bei den letzten Entwuerfen, Zinken zum Abschleifen, Diktieren im Chat, 3D-Maus fuer 2D- und 3D-Ansicht, Neues Programmicon, Verschieben mit der rechten Maustaste in der 3D-Ansicht, Info-Symbole bei den Voreinstellungen, Symbole im Eingabefeld, Designvorlage wird bei jedem Bauen geprueft"
 
 cd /d "%~dp0"
 set "PUSH_SELF=%~f0"

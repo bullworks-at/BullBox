@@ -17,6 +17,7 @@ public sealed record Cutout(string Part, CutoutShape Shape, double X, double Y, 
                             double Radius = 0, bool TrimFingers = false)
 {
     public static readonly string[] PartNames = { "Vorne", "Hinten", "Links", "Rechts", "Oben", "Unten" };
+    public static readonly string[] SlantedPartNames = { "Vorne", "Hinten", "Links", "Rechts", "Schräge", "Oben", "Unten" };
 
     /// <summary>Umschließendes Rechteck auf einer Platte mit den angegebenen Innenmaßen.</summary>
     public RectMm Bounds(double innerWidth, double innerHeight)

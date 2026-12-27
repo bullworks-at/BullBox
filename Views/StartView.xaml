@@ -7,7 +7,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,12,0">
             <TextBlock Text="BullBox" Style="{StaticResource H1}" />
-            <TextBlock Text="Neue Box: Boxentyp auswählen" FontSize="16" Foreground="{DynamicResource bw-muted}" Margin="0,4,0,24" />
+            <TextBlock Text="Neuer Entwurf: Typ auswählen" FontSize="16" Foreground="{DynamicResource bw-muted}" Margin="0,4,0,24" />
             <WrapPanel>
                 <Button Width="260" Height="200" Margin="0,0,16,16" Style="{StaticResource CardButton}" Click="OnClosedBox"
                         AutomationProperties.Name="Geschlossene Kiste">
@@ -22,6 +22,55 @@
                         <TextBlock Text="Geschlossene Kiste" Style="{StaticResource H3}"
                                    HorizontalAlignment="Center" Margin="0,12,0,2" />
                         <TextBlock Text="Sechs Platten mit Fingerzinken" FontSize="12" Foreground="{DynamicResource bw-muted}"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Width="260" Height="200" Margin="0,0,16,16" Style="{StaticResource CardButton}" Click="OnSlantedBox"
+                        AutomationProperties.Name="Kiste mit Schräge">
+                    <StackPanel>
+                        <Viewbox Height="90">
+                            <Canvas Width="100" Height="90">
+                                <Polygon Points="8,22 27,28 48,60 48,84 8,70" Fill="#E6C99A" Stroke="#7A5230" StrokeThickness="1.5" />
+                                <Polygon Points="8,22 50,8 69,14 27,28" Fill="#F1DDB9" Stroke="#7A5230" StrokeThickness="1.5" />
+                                <Polygon Points="27,28 69,14 90,46 48,60" Fill="#DDBF8C" Stroke="#7A5230" StrokeThickness="1.5" />
+                                <Polygon Points="48,60 90,46 90,70 48,84" Fill="#D3B07A" Stroke="#7A5230" StrokeThickness="1.5" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Kiste mit Schräge" Style="{StaticResource H3}"
+                                   HorizontalAlignment="Center" Margin="0,12,0,2" />
+                        <TextBlock Text="Sieben Platten, Vorderseite abgeschrägt" FontSize="12" Foreground="{DynamicResource bw-muted}"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Width="260" Height="200" Margin="0,0,16,16" Style="{StaticResource CardButton}" Click="OnPegboard"
+                        AutomationProperties.Name="SKÅDIS Lochplatten">
+                    <StackPanel>
+                        <Viewbox Height="90">
+                            <Canvas Width="100" Height="90">
+                                <Rectangle Canvas.Left="10" Canvas.Top="2" Width="80" Height="86" RadiusX="4" RadiusY="4"
+                                           Fill="#E6C99A" Stroke="#7A5230" StrokeThickness="1.5" />
+                                <Rectangle Canvas.Left="28.5" Canvas.Top="8.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="48.5" Canvas.Top="8.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="68.5" Canvas.Top="8.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="18.5" Canvas.Top="24.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="38.5" Canvas.Top="24.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="58.5" Canvas.Top="24.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="78.5" Canvas.Top="24.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="28.5" Canvas.Top="40.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="48.5" Canvas.Top="40.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="68.5" Canvas.Top="40.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="18.5" Canvas.Top="56.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="38.5" Canvas.Top="56.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="58.5" Canvas.Top="56.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="78.5" Canvas.Top="56.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="28.5" Canvas.Top="72.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="48.5" Canvas.Top="72.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                                <Rectangle Canvas.Left="68.5" Canvas.Top="72.5" Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#7A5230" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="SKÅDIS Lochplatten" Style="{StaticResource H3}"
+                                   HorizontalAlignment="Center" Margin="0,12,0,2" />
+                        <TextBlock Text="Im Lochraster von IKEA, Größe frei wählbar" FontSize="12" Foreground="{DynamicResource bw-muted}"
                                    HorizontalAlignment="Center" />
                     </StackPanel>
                 </Button>

@@ -27,33 +27,53 @@ public partial class PresetsView : UserControl
 
     public event Action? Done;
 
-    public PresetsView(AppSettings settings, bool forDesign)
+    public PresetsView(AppSettings settings, bool forDesign, bool spaceMouse)
     {
         _settings = settings;
         _forDesign = forDesign;
         InitializeComponent();
         TitleText.Text = forDesign ? "Einstellungen dieses Entwurfs" : "Voreinstellungen für neue Boxen";
+        SpaceMouseText.Text = spaceMouse
+            ? "Mit der 3Dconnexion-Software verbunden. Geschwindigkeit, Richtungen und Tasten stellst du dort ein, während BullBox im Vordergrund ist."
+            : "Keine Verbindung zur 3Dconnexion-Software. Für eine 3D-Maus muss 3DxWare 10 installiert sein.";
         AsDefaultButton.Visibility = forDesign ? Visibility.Visible : Visibility.Collapsed;
 
         const string perThickness = "× Material";
-        Add(DefaultFields, "Materialstärke", "mm", null, s => s.Thickness, (s, v) => s.Thickness = v);
-        Add(DefaultFields, "Abbrand", "mm", "Halbe Schnittbreite des Lasers. Größere Werte ergeben einen festeren Sitz.", s => s.Burn, (s, v) => s.Burn = v);
-        Add(DefaultFields, "Referenzmaß", "mm", "Rechteck zum Nachmessen, ohne Abbrandkorrektur. 0 schaltet es aus.", s => s.Reference, (s, v) => s.Reference = v);
-        Add(DefaultFields, "Haltestege", "mm", "Breite der Stege, die die Teile im Material halten. 0 schaltet sie aus.", s => s.Tabs, (s, v) => s.Tabs = v);
-
-        Add(FingerFields, "Zinkenbreite", perThickness, null, s => s.Finger, (s, v) => s.Finger = v);
-        Add(FingerFields, "Abstand zwischen den Zinken", perThickness, null, s => s.Space, (s, v) => s.Space = v);
-        Add(FingerFields, "Randabstand", "× Abstand", "Platz an beiden Enden zusammen, mindestens.", s => s.SurroundingSpaces, (s, v) => s.SurroundingSpaces = v);
-        Add(FingerFields, "Spiel", perThickness, "Zusätzliche Luft in den Aussparungen.", s => s.Play, (s, v) => s.Play = v);
-        Add(FingerFields, "Zusatzlänge", perThickness, "Überstand der Zinken zum Abschleifen der Brandspuren.", s => s.ExtraLength, (s, v) => s.ExtraLength = v);
+        Add(DefaultFields, "Materialstärke", "mm",
+            "Dicke der Platten, aus denen du schneidest. Miss sie mit dem Messschieber nach, denn 3-mm-Platten sind oft etwas dünner oder dicker.\n\nDavon hängen auch die Zinken ab: Ihre Länge entspricht der Materialstärke, und die Werte bei „Fingerzinken“ mit „× Material“ sind ein Vielfaches davon.",
+            s => s.Thickness, (s, v) => s.Thickness = v);
+        Add(DefaultFields, "Abbrand", "mm",
+            "Der Laser verbrennt einen schmalen Streifen Material. Hier steht die halbe Breite dieses Schnitts. BullBox rückt die Schnittlinien um diesen Wert nach außen, damit die Teile ihr richtiges Maß behalten.\n\nGrößere Werte ergeben einen festeren Sitz, kleinere einen lockereren. Den passenden Wert findest du mit dem Referenzmaß.",
+            s => s.Burn, (s, v) => s.Burn = v);
+        Add(DefaultFields, "Referenzmaß", "mm",
+            "Länge eines Test-Rechtecks, das mit auf den Plan kommt. Es wird ohne Abbrandkorrektur geschnitten.\n\nMiss es nach dem Schneiden: Die Differenz geteilt durch 2 ist dein Abbrand. Beispiel: 100 mm eingestellt, 99,8 mm gemessen, ergibt 0,1 mm Abbrand.\n\n0 lässt das Rechteck weg.",
+            s => s.Reference, (s, v) => s.Reference = v);
+        Add(DefaultFields, "Haltestege", "mm",
+            "Breite der kleinen Stege, die nicht durchgeschnitten werden. Sie halten die Teile in der Platte, damit nichts herausfällt oder verkantet. Jedes Teil bekommt bis zu zwei davon, an seinen längsten geraden Kanten. Nach dem Schneiden brichst du sie heraus.\n\n0 schaltet sie aus, höchstens 10 mm sind möglich.",
+            s => s.Tabs, (s, v) => s.Tabs = v);
+        Add(FingerFields, "Zinkenbreite", perThickness,
+            "Breite eines Zinkens als Vielfaches der Materialstärke. Beispiel: 2 bei 3 mm Material ergibt 6 mm breite Zinken.\n\nSchmale Zinken geben mehr Klebefläche, breite sind schneller geschnitten und brechen nicht so leicht.",
+            s => s.Finger, (s, v) => s.Finger = v);
+        Add(FingerFields, "Abstand zwischen den Zinken", perThickness,
+            "Lücke zwischen zwei Zinken als Vielfaches der Materialstärke. Beispiel: 2 bei 3 mm Material ergibt 6 mm Abstand.\n\nIst der Wert gleich groß wie die Zinkenbreite, wird die Kante gleichmäßig aufgeteilt.",
+            s => s.Space, (s, v) => s.Space = v);
+        Add(FingerFields, "Randabstand", "× Abstand",
+            "Platz, der an den Enden einer Kante mindestens ohne Zinken bleibt, beide Enden zusammen gerechnet. Der Wert ist ein Vielfaches des Zinkenabstands.\n\nBeispiel: 2 lässt an jedem Ende mindestens einen ganzen Abstand frei. Größere Werte machen die Ecken stabiler, dafür gibt es weniger Zinken.",
+            s => s.SurroundingSpaces, (s, v) => s.SurroundingSpaces = v);
+        Add(FingerFields, "Spiel", perThickness,
+            "Zusätzliche Luft in den Aussparungen als Vielfaches der Materialstärke. Jede Aussparung wird insgesamt um diesen Wert breiter. Beispiel: 0,05 bei 3 mm Material ergibt 0,15 mm mehr Platz.\n\n0 passt meistens. Erhöhe den Wert, wenn sich die Teile nur schwer zusammenstecken lassen.",
+            s => s.Play, (s, v) => s.Play = v);
+        Add(FingerFields, "Zusatzlänge", perThickness,
+            "Verlängert die Zinken, damit sie außen etwas überstehen. Der Wert ist ein Vielfaches der Materialstärke. Beispiel: 0,1 bei 3 mm Material ergibt 0,3 mm Überstand.\n\nDen Überstand schleifst du nach dem Kleben bündig ab, dabei verschwinden auch die Brandspuren. 0 schließt bündig ab.",
+            s => s.ExtraLength, (s, v) => s.ExtraLength = v);
 
         LoadValues();
     }
 
-    private void Add(Panel target, string label, string unit, string? hint,
+    private void Add(Panel target, string label, string unit, string info,
         Func<BoxSettings, double> get, Action<BoxSettings, double> set)
     {
-        var field = new NumberField(label, unit, hint, () => get(Target), v => set(Target, v), Check);
+        var field = new NumberField(label, unit, info, () => get(Target), v => set(Target, v), Check);
         _fields.Add(field);
         target.Children.Add(field);
     }
@@ -94,7 +114,10 @@ public partial class PresetsView : UserControl
     {
         // Maße der Box bleiben, nur die Voreinstellungen werden zurückgesetzt
         BoxSettings old = Target;
-        Target = new BoxSettings { Width = old.Width, Depth = old.Depth, Height = old.Height, Outside = old.Outside, Cutouts = old.Cutouts };
+        Target = new BoxSettings { Type = old.Type, FrontHeight = old.FrontHeight, TopDepth = old.TopDepth, SandFingers = old.SandFingers,
+            Columns = old.Columns, Rows = old.Rows, CornerRadius = old.CornerRadius, TopMargin = old.TopMargin,
+            BottomMargin = old.BottomMargin, LeftMargin = old.LeftMargin, RightMargin = old.RightMargin, Width = old.Width, Depth = old.Depth, Height = old.Height, Outside = old.Outside, Cutouts = old.Cutouts };
+        if (Target.Type == BoxType.Pegboard) (Target.Thickness, Target.Labels) = (Pegboard.OriginalThickness, false);
         _settings.ClaudeModel = ClaudeModelBox.Text.Trim();
         LoadValues();
     }
