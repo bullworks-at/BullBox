@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>BullBox</RootNamespace>
+    <AssemblyName>BullBox</AssemblyName>
+    <Version>0.1.1</Version>
+    <Company>bullworks-at</Company>
+    <DefaultItemExcludes>$(DefaultItemExcludes);publish/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Gemeinsame Designvorlage; build.bat holt neue Versionen, siehe bullworks-design.json -->
+    <EmbeddedResource Include="Design/bullworks-design.css" LogicalName="bullworks-design.css" />
+  </ItemGroup>
+
+</Project>

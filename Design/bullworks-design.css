@@ -1,0 +1,188 @@
+/*! bullworks-design 1.0.0 | Hell- und Dunkel-Design für alle bullworks-at-Projekte | PolyForm Strict 1.0.0 */
+/*
+  Einbinden:   <link rel="stylesheet" href="bullworks-design.css">
+  Hell/Dunkel: folgt der Windows-Einstellung (prefers-color-scheme).
+               Fest einstellen: <html data-theme="light"> bzw. <html data-theme="dark">.
+  Farben immer über die Variablen verwenden (var(--bw-…)), nie fest eintragen –
+  dann stimmen beide Designs von selbst.
+  Die Versionsnummer oben in der ersten Zeile liest design-update.ps1 – beim Ändern erhöhen.
+*/
+
+/* ---------- Hell (Standard) ---------- */
+:root {
+  color-scheme: light;
+  --bw-bench:        #E8EAED;  /* Arbeitsbereich, Fensterhintergrund */
+  --bw-panel:        #F6F7F9;  /* Kopfzeile, Seitenleisten, Dialoge */
+  --bw-surface:      #FFFFFF;  /* Eingabefelder, Knöpfe, Karten */
+  --bw-ink:          #1D2025;  /* Text */
+  --bw-muted:        #5C6470;  /* Nebentext, Hinweise */
+  --bw-line:         #CDD1D7;  /* Rahmen, Trennlinien */
+  --bw-line-strong:  #AEB4BC;  /* Rahmen beim Darüberfahren */
+  --bw-body:         #2B2E34;  /* Gerätekörper, Hauptknopf */
+  --bw-body-edge:    #1E2025;
+  --bw-on-body:      #FFFFFF;  /* Text auf --bw-body */
+  --bw-accent:       #F0A400;  /* Auswahl, Fokus – wie die Beleuchtung des Decks */
+  --bw-accent-soft:  rgba(240, 164, 0, .28);
+  --bw-danger:       #B3261E;
+  --bw-ok:           #2E7D32;
+  --bw-shadow:       0 8px 28px rgba(20, 24, 30, .18);
+  --bw-primary:      #2B2E34;  /* Hauptknopf */
+  --bw-on-primary:   #FFFFFF;
+  --bw-hover:        #EEF0F3;  /* Menüzeile beim Darüberfahren */
+  --bw-subtle:       #E4E7EB;  /* Titelzeilen, abgesetzte Bereiche */
+  --bw-subtle-ink:   #2B3038;
+  --bw-danger-soft:  #FBEDEC;  /* Hintergrund von Warnungen */
+  --bw-link:         #1A73E8;  /* Hinweise auf Updates */
+  --bw-overlay:      rgba(232, 234, 237, .82);  /* halbdurchsichtige Abdeckung */
+  --bw-backdrop:     rgba(30, 32, 37, .35);     /* hinter Dialogen */
+
+  --bw-font:         "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --bw-font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --bw-font-mono:    "Cascadia Mono", Consolas, monospace;
+  --bw-text:         14px;
+  --bw-leading:      1.45;
+  --bw-radius:       6px;
+  --bw-radius-large: 10px;
+  --bw-gap:          8px;
+}
+
+/* ---------- Dunkel ---------- */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bw-bench:        #16181C;
+  --bw-panel:        #1E2126;
+  --bw-surface:      #272B31;
+  --bw-ink:          #E8EAED;
+  --bw-muted:        #9AA1AB;
+  --bw-line:         #3A3F47;
+  --bw-line-strong:  #575E68;
+  --bw-body:         #0F1114;
+  --bw-body-edge:    #08090B;
+  --bw-on-body:      #FFFFFF;
+  --bw-accent:       #F0A400;
+  --bw-accent-soft:  rgba(240, 164, 0, .24);
+  --bw-danger:       #F2665C;
+  --bw-ok:           #66BB6A;
+  --bw-shadow:       0 8px 28px rgba(0, 0, 0, .5);
+  --bw-primary:      #E8EAED;
+  --bw-on-primary:   #1D2025;
+  --bw-hover:        #2F343B;
+  --bw-subtle:       #2A2E35;
+  --bw-subtle-ink:   #D5D9DE;
+  --bw-danger-soft:  #3B2423;
+  --bw-link:         #7CB0FF;
+  --bw-overlay:      rgba(22, 24, 28, .82);
+  --bw-backdrop:     rgba(0, 0, 0, .55);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bw-bench:        #16181C;
+    --bw-panel:        #1E2126;
+    --bw-surface:      #272B31;
+    --bw-ink:          #E8EAED;
+    --bw-muted:        #9AA1AB;
+    --bw-line:         #3A3F47;
+    --bw-line-strong:  #575E68;
+    --bw-body:         #0F1114;
+    --bw-body-edge:    #08090B;
+    --bw-on-body:      #FFFFFF;
+    --bw-accent:       #F0A400;
+    --bw-accent-soft:  rgba(240, 164, 0, .24);
+    --bw-danger:       #F2665C;
+    --bw-ok:           #66BB6A;
+    --bw-shadow:       0 8px 28px rgba(0, 0, 0, .5);
+    --bw-primary:      #E8EAED;
+    --bw-on-primary:   #1D2025;
+    --bw-hover:        #2F343B;
+    --bw-subtle:       #2A2E35;
+    --bw-subtle-ink:   #D5D9DE;
+    --bw-danger-soft:  #3B2423;
+    --bw-link:         #7CB0FF;
+    --bw-overlay:      rgba(22, 24, 28, .82);
+    --bw-backdrop:     rgba(0, 0, 0, .55);
+  }
+}
+
+/* ---------- Grundformen ---------- */
+.bw, .bw *, .bw *::before, .bw *::after { box-sizing: border-box; }
+.bw {
+  margin: 0;
+  font: var(--bw-text)/var(--bw-leading) var(--bw-font);
+  color: var(--bw-ink);
+  background: var(--bw-bench);
+}
+.bw button, .bw input, .bw select, .bw textarea { font: inherit; color: inherit; }
+.bw :focus-visible { outline: 2px solid var(--bw-accent); outline-offset: 2px; }
+.bw h1, .bw h2, .bw h3 { font-family: var(--bw-font-display); font-weight: 600; letter-spacing: -.01em; line-height: 1.2; margin: 0 0 .5em; }
+.bw h1 { font-size: 22px; }
+.bw h2 { font-size: 17px; }
+.bw h3 { font-size: 15px; }
+.bw a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.bw a:hover { text-decoration-thickness: 2px; }
+.bw code, .bw kbd { font-family: var(--bw-font-mono); font-size: .92em; }
+.bw kbd { padding: 1px 6px; border: 1px solid var(--bw-line); border-bottom-width: 2px; border-radius: 4px; background: var(--bw-surface); }
+.bw hr { border: 0; border-top: 1px solid var(--bw-line); margin: 16px 0; }
+.bw ::selection { background: var(--bw-accent-soft); }
+
+/* Flächen */
+.bw-panel { background: var(--bw-panel); border: 1px solid var(--bw-line); border-radius: var(--bw-radius-large); padding: 14px 16px; }
+.bw-card  { background: var(--bw-surface); border: 1px solid var(--bw-line); border-radius: var(--bw-radius-large); padding: 14px 16px; }
+.bw-bar   { display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: var(--bw-panel); border-bottom: 1px solid var(--bw-line); }
+.bw-dialog { background: var(--bw-panel); color: var(--bw-ink); border: 1px solid var(--bw-line); border-radius: var(--bw-radius-large); box-shadow: var(--bw-shadow); padding: 18px 20px; }
+.bw-dialog::backdrop { background: var(--bw-backdrop); }
+
+/* Text */
+.bw-muted { color: var(--bw-muted); }
+.bw-note  { color: var(--bw-muted); font-size: 13px; margin: 4px 0 0; }
+.bw-ok    { color: var(--bw-ok); }
+.bw-error { color: var(--bw-danger); }
+.bw-num   { font-variant-numeric: tabular-nums; }
+
+/* Knöpfe */
+.bw-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 5px 12px; border: 1px solid var(--bw-line); border-radius: var(--bw-radius);
+  background: var(--bw-surface); color: var(--bw-ink); cursor: pointer; text-decoration: none;
+}
+.bw-btn:hover { border-color: var(--bw-line-strong); }
+.bw-btn:disabled { opacity: .45; cursor: default; }
+.bw-btn.primary { background: var(--bw-primary); border-color: var(--bw-primary); color: var(--bw-on-primary); }
+.bw-btn.danger { color: var(--bw-danger); }
+.bw-iconbtn {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--bw-line); border-radius: var(--bw-radius); background: var(--bw-surface); color: var(--bw-muted); cursor: pointer;
+}
+.bw-iconbtn:hover { border-color: var(--bw-line-strong); color: var(--bw-ink); }
+.bw-iconbtn svg { width: 17px; height: 17px; }
+
+/* Eingaben */
+.bw-field { display: grid; gap: 4px; margin: 0 0 12px; }
+.bw-field > label { font-weight: 600; }
+.bw-input, .bw-select, .bw-textarea {
+  width: 100%; padding: 6px 9px; border: 1px solid var(--bw-line); border-radius: var(--bw-radius);
+  background: var(--bw-surface); color: var(--bw-ink);
+}
+.bw-input:hover, .bw-select:hover, .bw-textarea:hover { border-color: var(--bw-line-strong); }
+.bw-textarea { min-height: 80px; resize: vertical; }
+.bw-input::placeholder, .bw-textarea::placeholder { color: var(--bw-muted); opacity: .8; }
+.bw-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.bw-check input { accent-color: var(--bw-accent); width: 16px; height: 16px; }
+
+/* Auswahl (z. B. gewählte Taste, gewähltes Icon) */
+.bw-selected { outline: 2px solid var(--bw-accent); outline-offset: 2px; box-shadow: 0 0 0 6px var(--bw-accent-soft); }
+
+/* Statuspunkt */
+.bw-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--bw-line-strong); }
+.bw-dot.on  { background: var(--bw-ok); }
+.bw-dot.off { background: var(--bw-danger); }
+
+/* Hinweisbox */
+.bw-alert { padding: 10px 12px; border: 1px solid var(--bw-line); border-left: 4px solid var(--bw-accent); border-radius: var(--bw-radius); background: var(--bw-surface); }
+.bw-alert.danger { border-left-color: var(--bw-danger); }
+.bw-alert.ok { border-left-color: var(--bw-ok); }
+
+/* Nur für Bildschirmleser */
+.bw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) { .bw * { transition: none !important; animation: none !important; } }

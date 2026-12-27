@@ -1,0 +1,40 @@
+<UserControl x:Class="BullBox.Views.StartView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DockPanel Margin="32">
+        <Button DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,16,0,0"
+                Content="Voreinstellungen" Click="OnPresets" />
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,12,0">
+            <TextBlock Text="BullBox" Style="{StaticResource H1}" />
+            <TextBlock Text="Neue Box: Boxentyp auswählen" FontSize="16" Foreground="{DynamicResource bw-muted}" Margin="0,4,0,24" />
+            <WrapPanel>
+                <Button Width="260" Height="200" Margin="0,0,16,16" Style="{StaticResource CardButton}" Click="OnClosedBox"
+                        AutomationProperties.Name="Geschlossene Kiste">
+                    <StackPanel>
+                        <Viewbox Height="90">
+                            <Canvas Width="100" Height="90">
+                                <Polygon Points="10,30 50,45 50,85 10,68" Fill="#E6C99A" Stroke="#7A5230" StrokeThickness="1.5" />
+                                <Polygon Points="50,45 90,30 90,68 50,85" Fill="#D3B07A" Stroke="#7A5230" StrokeThickness="1.5" />
+                                <Polygon Points="10,30 50,16 90,30 50,45" Fill="#F1DDB9" Stroke="#7A5230" StrokeThickness="1.5" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Geschlossene Kiste" Style="{StaticResource H3}"
+                                   HorizontalAlignment="Center" Margin="0,12,0,2" />
+                        <TextBlock Text="Sechs Platten mit Fingerzinken" FontSize="12" Foreground="{DynamicResource bw-muted}"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+
+            <DockPanel Margin="0,16,0,12" LastChildFill="False">
+                <TextBlock Text="Letzte Entwürfe" Style="{StaticResource H2}" VerticalAlignment="Center" />
+                <Button Content="Öffnen …" Margin="20,0,0,0" ToolTip="Strg+O" Click="OnOpen" />
+            </DockPanel>
+            <TextBlock x:Name="EmptyText" Foreground="{DynamicResource bw-muted}" TextWrapping="Wrap"
+                       Text="Noch nichts gespeichert. Gespeicherte Entwürfe erscheinen hier." />
+            <StackPanel x:Name="RecentList" MaxWidth="760" HorizontalAlignment="Left" />
+        </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

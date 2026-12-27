@@ -1,0 +1,283 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BullBox.Core;
+
+public sealed record CircleHole(Pt Center, double Radius);
+
+/// <summary>
+/// Eine Platte. Die Ebene U/V liegt auf der Innenseite der Box, N zeigt nach außen,
+/// das Material reicht von 0 bis zur Materialstärke in Richtung N.
+/// Loops enthält die Außenränder und eckigen Löcher (auch mit Radius), Circles die runden Löcher,
+/// Rounds Mittelpunkt und Radius der abgerundeten Ecken.
+/// OpenSides sagt je Kante (unten, rechts, oben, links), ob die Nachbarplatte ganz fehlt.
+/// </summary>
+public sealed record Part(string Name, List<List<Pt>> Loops, List<CircleHole> Circles, List<CircleHole> Rounds,
+                          double InnerWidth, double InnerHeight, Vec3 Origin, Vec3 U, Vec3 V, Vec3 N, bool[] OpenSides)
+{
+    /// <summary>Alle Ränder als Vielecke, Kreise angenähert.</summary>
+    public List<List<Pt>> AllLoops() =>
+        Loops.Concat(Circles.Select(c => Polygon.CircleHole(c.Center, c.Radius))).ToList();
+}
+
+/// <summary>Geschlossene Kiste: sechs Platten, an allen Kanten mit Fingerzinken verbunden.</summary>
+public static class ClosedBox
+{
+    private enum Edge { Fingers, Notches }
+
+    private sealed record Plate(string Name, double W, double H, Edge[] Edges, Vec3 Origin, Vec3 U, Vec3 V, Vec3 N);
+
+    // Kanten einer Platte in der Reihenfolge unten, rechts, oben, links
+    private static readonly Pt[] Directions = { new(1, 0), new(0, 1), new(-1, 0), new(0, -1) };
+
+    private enum GapMode { WholePlate, Fill, Trim }
+
+    /// <summary>Abschnitt einer Verbindung, an dem eine der beiden Platten offen ist (in Raumkoordinaten).</summary>
+    private readonly record struct Gap(double From, double To, GapMode Mode);
+
+    public static List<Part> Build(BoxSettings s)
+    {
+        Plate[] plates = Plates(s);
+
+        // Wo eine Öffnung bis an den Rand reicht, entfallen die Zinken – auf beiden Platten der Verbindung.
+        var open = new Dictionary<(int, int), List<Gap>>();
+        foreach (Cutout cutout in s.Cutouts.Where(c => c.Shape == CutoutShape.Rectangle))
+        {
+            int p = Array.FindIndex(plates, x => x.Name == cutout.Part);
+            if (p < 0) continue;
+            Plate plate = plates[p];
+            RectMm b = cutout.Bounds(plate.W, plate.H);
+            bool[] touches = Touches(b, plate);
+            GapMode mode = cutout.RemovesPlate(plate.W, plate.H) ? GapMode.WholePlate : cutout.TrimFingers ? GapMode.Trim : GapMode.Fill;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!touches[i]) continue;
+                var range = i % 2 == 0
+                    ? World(plate, new Pt(b.X0, 0), new Pt(b.X1, 0), i)
+                    : World(plate, new Pt(0, b.Y0), new Pt(0, b.Y1), i);
+                var key = Joint(plates, p, i);
+                if (!open.TryGetValue(key, out var list)) open[key] = list = new();
+                list.Add(new Gap(range.From, range.To, mode));
+            }
+        }
+
+        var parts = new List<Part>();
+        for (int p = 0; p < plates.Length; p++)
+        {
+            Plate plate = plates[p];
+            List<Pt> outline = Outline(plates, p, open, s);
+            var added = new List<RectMm>();
+            var holes = new List<RectMm>();
+            AdaptEdges(plates, p, open, s, added, holes);
+            int neighbourCuts = holes.Count;
+            var circles = new List<CircleHole>();
+            var rounded = new List<(Pt, double)>();
+            var rounds = new List<CircleHole>();
+            foreach (Cutout cutout in s.Cutouts.Where(c => c.Part == plate.Name))
+            {
+                RectMm b = cutout.Bounds(plate.W, plate.H);
+                if (cutout.Shape == CutoutShape.Circle)
+                {
+                    circles.Add(new CircleHole(new Pt(cutout.X, cutout.Y), (b.X1 - b.X0) / 2));
+                    continue;
+                }
+                // Am Rand auch den schmalen Streifen außerhalb der Innenkante entfernen
+                bool[] touches = Touches(b, plate);
+                double far = 10 * s.Thickness;
+                if (cutout.Radius > 2 * Math.Abs(s.Burn))
+                {
+                    double r = cutout.Radius;
+                    foreach (double cx in new[] { b.X0 + r, b.X1 - r })
+                        foreach (double cy in new[] { b.Y0 + r, b.Y1 - r })
+                            rounds.Add(new CircleHole(new Pt(cx, cy), r));
+                    if (!touches[0] && !touches[3]) rounded.Add((new Pt(b.X0, b.Y0), cutout.Radius));
+                    if (!touches[0] && !touches[1]) rounded.Add((new Pt(b.X1, b.Y0), cutout.Radius));
+                    if (!touches[2] && !touches[1]) rounded.Add((new Pt(b.X1, b.Y1), cutout.Radius));
+                    if (!touches[2] && !touches[3]) rounded.Add((new Pt(b.X0, b.Y1), cutout.Radius));
+                }
+                holes.Add(new RectMm(touches[3] ? -far : b.X0, touches[0] ? -far : b.Y0,
+                                     touches[1] ? plate.W + far : b.X1, touches[2] ? plate.H + far : b.Y1));
+            }
+            // Runde Löcher, die ganz in einer Öffnung liegen, gibt es nicht mehr
+            circles.RemoveAll(c => holes.Skip(neighbourCuts).Any(h => c.Center.X > h.X0 && c.Center.X < h.X1 && c.Center.Y > h.Y0 && c.Center.Y < h.Y1));
+            List<List<Pt>> loops = Polygon.Combine(outline, added, holes).Select(l => Polygon.RoundCorners(l, rounded)).ToList();
+            parts.Add(new Part(plate.Name, loops, circles, rounds, plate.W, plate.H,
+                plate.Origin, plate.U, plate.V, plate.N, OpenSides(plates, p, s)));
+        }
+        return parts;
+    }
+
+    private static Plate[] Plates(BoxSettings s)
+    {
+        double x = s.InnerWidth, y = s.InnerDepth, h = s.InnerHeight;
+        Vec3 ex = new(1, 0, 0), ey = new(0, 1, 0), ez = new(0, 0, 1);
+        Edge[] wide = { Edge.Notches, Edge.Notches, Edge.Notches, Edge.Notches };
+        Edge[] side = { Edge.Notches, Edge.Fingers, Edge.Notches, Edge.Fingers };
+        Edge[] lid = { Edge.Fingers, Edge.Fingers, Edge.Fingers, Edge.Fingers };
+        return new Plate[]
+        {
+            new("Vorne",  x, h, wide, new Vec3(0, 0, 0), ex, ez, ey * -1),
+            new("Hinten", x, h, wide, new Vec3(x, y, 0), ex * -1, ez, ey),
+            new("Links",  y, h, side, new Vec3(0, y, 0), ey * -1, ez, ex * -1),
+            new("Rechts", y, h, side, new Vec3(x, 0, 0), ey, ez, ex),
+            new("Oben",   x, y, lid, new Vec3(0, 0, h), ex, ey, ez),
+            new("Unten",  x, y, lid, new Vec3(0, y, 0), ex, ey * -1, ez * -1),
+        };
+    }
+
+    /// <summary>Welche Kanten (unten, rechts, oben, links) die Öffnung erreicht.</summary>
+    private static bool[] Touches(RectMm b, Plate p) => new[]
+    {
+        b.Y0 < 1e-6, b.X1 > p.W - 1e-6, b.Y1 > p.H - 1e-6, b.X0 < 1e-6,
+    };
+
+    /// <summary>Schlüssel der Verbindung: die Nummern der beiden Platten, die sich an der Kante treffen.</summary>
+    private static (int, int) Joint(Plate[] plates, int p, int edge)
+    {
+        Vec3 outward = Space(plates[p], new Pt(Directions[edge].Y, -Directions[edge].X));
+        int other = Array.FindIndex(plates, q => Vec3.Dot(q.N, outward) > 0.5);
+        return (Math.Min(p, other), Math.Max(p, other));
+    }
+
+    /// <summary>Abschnitt einer Kante in Raumkoordinaten, damit ihn beide Platten gleich beschreiben.</summary>
+    private static (double From, double To) World(Plate p, Pt a, Pt b, int edge)
+    {
+        Vec3 d = Space(p, Directions[edge]);
+        var axis = new Vec3(Math.Abs(d.X), Math.Abs(d.Y), Math.Abs(d.Z));
+        double u = Vec3.Dot(p.Origin + Space(p, a), axis), v = Vec3.Dot(p.Origin + Space(p, b), axis);
+        return (Math.Min(u, v), Math.Max(u, v));
+    }
+
+    private static bool[] OpenSides(Plate[] plates, int p, BoxSettings s) =>
+        Enumerable.Range(0, 4).Select(i =>
+        {
+            var (first, second) = Joint(plates, p, i);
+            return s.IsOpen(plates[first == p ? second : first].Name);
+        }).ToArray();
+
+    private static Vec3 Space(Plate p, Pt q) => p.U * q.X + p.V * q.Y;
+
+    /// <summary>
+    /// Wie weit die Platte an jeder Kante über die Innenkante hinausreicht. Fehlt die Nachbarplatte ganz, gilt:
+    /// Außenmaße – Zinken auffüllen, das Außenmaß bleibt. Innenmaße – Zinken weg, die Wand endet am Innenmaß.
+    /// </summary>
+    private static double[] Reach(Plate[] plates, int p, BoxSettings s)
+    {
+        bool[] openSides = OpenSides(plates, p, s);
+        return Enumerable.Range(0, 4)
+            .Select(i => openSides[i] ? (s.Outside ? s.Thickness : 0) : plates[p].Edges[i] == Edge.Notches ? s.Thickness : 0)
+            .ToArray();
+    }
+
+    /// <summary>
+    /// Neben einer Öffnung der Nachbarplatte die Kante auffüllen (bündig mit außen) oder abschneiden (bündig mit innen).
+    /// Reicht die Öffnung bis in eine Ecke, gehört das Eckstück dazu.
+    /// </summary>
+    private static void AdaptEdges(Plate[] plates, int p, Dictionary<(int, int), List<Gap>> open, BoxSettings s,
+        List<RectMm> added, List<RectMm> removed)
+    {
+        Plate plate = plates[p];
+        double t = s.Thickness;
+        double[] reach = Reach(plates, p, s), length = { plate.W, plate.H, plate.W, plate.H };
+        Pt[] start = { new(0, 0), new(plate.W, 0), new(plate.W, plate.H), new(0, plate.H) };
+
+        // Lücken je Kante in Laufrichtung der Kante
+        var gaps = new List<Gap>[4];
+        for (int i = 0; i < 4; i++)
+        {
+            gaps[i] = new List<Gap>();
+            if (!open.TryGetValue(Joint(plates, p, i), out var list)) continue;
+            double begin = World(plate, start[i], start[i], i).From;
+            double end = World(plate, start[(i + 1) % 4], start[(i + 1) % 4], i).From;
+            foreach (Gap g in list.Where(g => g.Mode != GapMode.WholePlate))
+                gaps[i].Add(end > begin ? new Gap(g.From - begin, g.To - begin, g.Mode) : new Gap(begin - g.To, begin - g.From, g.Mode));
+        }
+
+        double CornerReach(int edge, bool atEnd)
+        {
+            bool filled = gaps[edge].Any(g => g.Mode == GapMode.Fill && (atEnd ? g.To > length[edge] - 1e-6 : g.From < 1e-6));
+            return filled ? t : reach[edge];
+        }
+
+        for (int i = 0; i < 4; i++)
+            foreach (Gap g in gaps[i])
+            {
+                double from = g.From < 1e-6 ? -CornerReach((i + 3) % 4, atEnd: true) : g.From;
+                double to = g.To > length[i] - 1e-6 ? length[i] + CornerReach((i + 1) % 4, atEnd: false) : g.To;
+                Pt d = Directions[i], outward = new(d.Y, -d.X);
+                Pt a = start[i] + d * from, b = start[i] + d * to + outward * (g.Mode == GapMode.Fill ? t : 10 * t);
+                var strip = new RectMm(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
+                (g.Mode == GapMode.Fill ? added : removed).Add(strip);
+            }
+    }
+
+    private static List<Pt> Outline(Plate[] plates, int p,
+        Dictionary<(int, int), List<Gap>> open, BoxSettings s)
+    {
+        Plate plate = plates[p];
+        double w = plate.W, h = plate.H, t = s.Thickness;
+
+        double[] reach = Reach(plates, p, s);
+
+        // Zinken knapp neben einer Öffnung ergäben Splitter und entfallen ebenfalls
+        double near = Math.Max(1, t / 2);
+
+        Pt[] start = { new(0, 0), new(w, 0), new(w, h), new(0, h) };
+        double[] length = { w, h, w, h };
+
+        var points = new List<Pt>();
+        for (int i = 0; i < 4; i++)
+        {
+            Pt d = Directions[i], outward = new(d.Y, -d.X), origin = start[i];
+            void Add(double along, double away) => points.Add(origin + d * along + outward * away);
+
+            open.TryGetValue(Joint(plates, p, i), out var gaps);
+            Add(-reach[(i + 3) % 4], reach[i]);
+            foreach (var (a, b) in FingerPositions(length[i], s))
+            {
+                var (from, to) = World(plate, origin + d * a, origin + d * b, i);
+                if (gaps != null && gaps.Any(g => to > g.From - near && from < g.To + near)) continue;
+
+                if (plate.Edges[i] == Edge.Fingers)
+                {
+                    double tip = t * (1 + s.ExtraLength);
+                    Add(a, 0); Add(a, tip); Add(b, tip); Add(b, 0);
+                }
+                else
+                {
+                    double play = s.Play * t / 2;
+                    Add(a - play, t); Add(a - play, 0); Add(b + play, 0); Add(b + play, t);
+                }
+            }
+        }
+        return Polygon.Clean(points);
+    }
+
+    /// <summary>Verteilt die Zinken mittig auf der Kante; der Rest wird gleichmäßig auf beide Enden gelegt.</summary>
+    public static List<(double Start, double End)> FingerPositions(double length, BoxSettings s)
+    {
+        double finger = s.Finger * s.Thickness, space = s.Space * s.Thickness;
+        int count = (int)Math.Floor((length - (s.SurroundingSpaces - 1) * space) / (finger + space) + 1e-9);
+        if (count < 1)
+        {
+            // Sehr kurze Kante: ein einzelner Zinken in der Mitte
+            count = 1;
+            finger = Math.Min(finger, length / 3);
+        }
+        double margin = (length - count * finger - (count - 1) * space) / 2;
+        if (margin < 0)
+        {
+            count--;
+            margin = (length - count * finger - (count - 1) * space) / 2;
+        }
+
+        var result = new List<(double, double)>();
+        for (int i = 0; i < count; i++)
+        {
+            double a = margin + i * (finger + space);
+            result.Add((a, a + finger));
+        }
+        return result;
+    }
+}

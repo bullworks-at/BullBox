@@ -1,0 +1,52 @@
+<UserControl x:Class="BullBox.Views.ChatPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+    <Border BorderThickness="1" CornerRadius="{DynamicResource bw-radius-large}" Padding="12"
+            BorderBrush="{DynamicResource bw-line}"
+            Background="{DynamicResource bw-panel}">
+        <DockPanel>
+            <DockPanel x:Name="Header" DockPanel.Dock="Top" Background="Transparent" Cursor="SizeAll"
+                       ToolTip="Ziehen verschiebt den Chat, am Rand dockt er an"
+                       MouseLeftButtonDown="OnHeaderDown" MouseMove="OnHeaderMove" MouseLeftButtonUp="OnHeaderUp"
+                       LostMouseCapture="OnHeaderLost">
+                <Button x:Name="PlaceButton" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Margin="8,0,0,0" Click="OnPlaceMenu"
+                        ToolTip="Position des Chats" AutomationProperties.Name="Position des Chats">
+                    <TextBlock Text="&#xE712;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" />
+                </Button>
+                <TextBlock Text="Box mit Claude anpassen" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <!-- Beide Knöpfe sitzen an derselben Stelle, sichtbar ist immer nur einer -->
+                <Grid DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Bottom">
+                    <Button x:Name="SendButton" Style="{StaticResource PrimaryIconButton}" Click="OnSend"
+                            ToolTip="Senden (Enter)" AutomationProperties.Name="Senden">
+                        <Path Data="M6,13 L6,1 M1,6 L6,1 L11,6" StrokeThickness="2" Stroke="{DynamicResource bw-on-primary}"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                    </Button>
+                    <Button x:Name="CancelButton" Style="{StaticResource PrimaryIconButton}" Visibility="Collapsed" Click="OnCancel"
+                            ToolTip="Abbrechen" AutomationProperties.Name="Abbrechen">
+                        <Rectangle Width="11" Height="11" RadiusX="2" RadiusY="2" Fill="{DynamicResource bw-on-primary}" />
+                    </Button>
+                </Grid>
+                <TextBox x:Name="InputBox" MaxHeight="120" VerticalContentAlignment="Center" AcceptsReturn="True"
+                         TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" PreviewKeyDown="OnInputKey"
+                         ToolTip="Enter sendet, Umschalt+Enter beginnt eine neue Zeile"
+                         AutomationProperties.Name="Nachricht an Claude" />
+            </DockPanel>
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                <StackPanel x:Name="Messages" Margin="0,0,12,0">
+                    <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{DynamicResource bw-muted}"
+                               Text="Zum Beispiel: „Mach die Box 2 cm breiter“, „Oben offen“, „Vorne unten eine 38 mm hohe Öffnung über die ganze Breite“ oder „Hinten ein 8-mm-Loch für ein Kabel“." />
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+        <Grid x:Name="Corners">
+            <Thumb Tag="LT" Width="14" Height="14" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" DragStarted="OnCornerStart" DragDelta="OnCorner" />
+            <Thumb Tag="RT" Width="14" Height="14" Opacity="0" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" DragStarted="OnCornerStart" DragDelta="OnCorner" />
+            <Thumb Tag="LB" Width="14" Height="14" Opacity="0" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" DragStarted="OnCornerStart" DragDelta="OnCorner" />
+            <Thumb Tag="RB" Width="14" Height="14" Opacity="0" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" DragStarted="OnCornerStart" DragDelta="OnCorner" />
+        </Grid>
+    </Grid>
+</UserControl>
