@@ -19,7 +19,8 @@ rem      Schlägt das Hochladen fehl: Ende, kein Schritt 3.
 rem   3. Frage "Version erhöhen" mit Auswahl Fehlerbehebung, neue Funktion, große
 rem      Änderung oder eigene Eingabe, dann Commit "Version x.y.z" und Hochladen.
 rem      Danach Frage, ob dafür ein Release auf GitHub veröffentlicht werden soll
-rem      (braucht die GitHub CLI "gh"). Dafür wird BullBox.exe neu gebaut und angehängt.
+rem      (braucht die GitHub CLI "gh"). GitHub baut dann BullBox-Setup.exe und BullBox.exe
+rem      und hängt sie an, siehe .github\workflows\release.yml.
 rem      N = Ende, Version bleibt gleich.
 rem  Die Versionsnummer steht in BullBox.csproj.
 rem ---------------------------------------------------------------
@@ -29,7 +30,7 @@ rem  Beschreibung für den nächsten Upload. Claude hält diesen Text bei jeder
 rem  Änderung aktuell. Ist er leer, fragt push.bat nach.
 rem  Bitte ohne Klammern, Ausrufezeichen, Und-Zeichen, spitze Klammern und Umlaute.
 rem ---------------------------------------------------------------
-set "BESCHREIBUNG=Neue Typen Kiste mit Schraege und SKADIS Lochplatte, 3D-Bilder bei den letzten Entwuerfen, Zinken zum Abschleifen, Diktieren im Chat, 3D-Maus fuer 2D- und 3D-Ansicht, Neues Programmicon, Verschieben mit der rechten Maustaste in der 3D-Ansicht, Info-Symbole bei den Voreinstellungen, Symbole im Eingabefeld, Designvorlage wird bei jedem Bauen geprueft"
+set "BESCHREIBUNG=BullBox-Setup.exe mit eigener .NET-Laufzeit bei Bedarf, GitHub baut Setup und EXE bei jedem Release, Versionsnummer und Update-Knopf auf der Startseite, Beschreibung angepasst"
 
 cd /d "%~dp0"
 set "PUSH_SELF=%~f0"
@@ -332,27 +333,23 @@ if not errorlevel 1 (
   echo Release %TAG% gibt es auf GitHub schon.
   exit /b 0
 )
+if not exist ".github\workflows\release.yml" (
+  echo Es fehlt .github\workflows\release.yml - ohne diese Datei baut GitHub kein Setup. Kein Release veröffentlicht.
+  set "RESULT=%RESULT%, kein Release - release.yml fehlt"
+  exit /b 0
+)
 echo.
 choice /c JN /m "Release %TAG% auf GitHub veröffentlichen"
 if errorlevel 2 exit /b 0
-echo.
-echo Baue BullBox.exe für das Release ...
-set "RELDIR=%TEMP%\bullbox-release-%RANDOM%"
-dotnet publish BullBox.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o "%RELDIR%" --nologo -v quiet
-if errorlevel 1 (
-  echo Das Bauen ist fehlgeschlagen - es wurde kein Release veröffentlicht.
-  set "RESULT=%RESULT%, FEHLER beim Bauen für das Release"
-  exit /b 0
-)
-"%GH%" release create "%TAG%" "%RELDIR%\BullBox.exe" --target "%BRANCH%" --title "%TAG%" --generate-notes
+"%GH%" release create "%TAG%" --target "%BRANCH%" --title "%TAG%" --generate-notes
 set "RC=%errorlevel%"
-rd /s /q "%RELDIR%" 2>nul
 if not "%RC%"=="0" (
   echo Das Release konnte nicht veröffentlicht werden - siehe Meldung oben.
   set "RESULT=%RESULT%, FEHLER beim Release %TAG%"
   exit /b 0
 )
-echo Release %TAG% ist veröffentlicht, BullBox.exe hängt daran.
+echo Release %TAG% ist veröffentlicht. GitHub baut jetzt Setup und EXE und hängt sie an ^(dauert einige Minuten^).
+echo Stand: https://github.com/bullworks-at/BullBox/actions
 set "RESULT=%RESULT%, Release %TAG% veröffentlicht"
 exit /b 0
 

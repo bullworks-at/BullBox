@@ -25,6 +25,7 @@ public sealed class AppSettings
     public ChatLayout Chat { get; set; } = new();
     public bool ShowDimensions { get; set; }
     public DimensionMode Dimensions { get; set; } = DimensionMode.Both;
+    public UpdateState Update { get; set; } = new();
 }
 
 /// <summary>Voreinstellungen unter %AppData%\BullBox\settings.json. Zugangsdaten werden nicht gespeichert.</summary>
@@ -54,6 +55,7 @@ public static class SettingsStore
                     if (!(loaded.PanelWidth >= 260 && loaded.PanelWidth <= 480)) loaded.PanelWidth = 300;
                     loaded.Recent ??= new List<string>();
                     loaded.ClaudeModel ??= "";
+                    loaded.Update ??= new UpdateState();
                     return loaded;
                 }
             }

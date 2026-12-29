@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -48,9 +50,32 @@ public partial class MainWindow : Window
             if (!ConfirmLeave()) e.Cancel = true;
             else SettingsStore.Save(_settings);
         };
+        _start.UpdateRequested += () => new UpdateWindow(_settings.Update, InstallUpdate) { Owner = this }.ShowDialog();
         _editor.ViewChanged += UpdateNavigation;
         Loaded += (_, _) => _navigation.Connect();
+        Loaded += async (_, _) =>
+        {
+            if (!Updater.IsDue(_settings.Update)) return;
+            string? error = await Updater.CheckAsync(_settings.Update);
+            _start.ShowUpdate(error);
+        };
         ShowStart();
+    }
+
+    /// <summary>Startet das geladene Setup und beendet BullBox. Das Setup wartet darauf und startet danach die neue Version.</summary>
+    private bool InstallUpdate(string setup)
+    {
+        if (!ConfirmLeave()) return false;
+        try
+        {
+            Process.Start(new ProcessStartInfo(setup, "/SILENT /NORESTART") { UseShellExecute = true });
+        }
+        catch (Win32Exception e)
+        {
+            throw new UpdateException("Das Setup ließ sich nicht starten: " + e.Message);
+        }
+        Close();
+        return true;
     }
 
     private void UpdateNavigation() =>

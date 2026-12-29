@@ -1,5 +1,12 @@
 # BullBox
 
+> ## ⬇️ Installieren: [BullBox-Setup.exe](https://github.com/bullworks-at/BullBox/releases/latest/download/BullBox-Setup.exe) herunterladen und ausführen
+>
+> Mehr ist nicht nötig, auch keine Admin-Rechte. Fehlt .NET 10, lädt das Setup es selbst von Microsoft.
+>
+> *Windows meldet „Der Computer wurde durch Windows geschützt“? Das ist bei Programmen ohne gekauftes Signaturzertifikat
+> normal, siehe [Hinweis zu SmartScreen](#hinweis-zu-windows-smartscreen).*
+
 Windows-Anwendung (C#, WPF, .NET 10), die Laser-Boxen mit Fingerzinken berechnet.
 
 Boxentypen:
@@ -19,7 +26,30 @@ Der Programmcode ist eigenständig geschrieben.
 
 „Zinken zum Abschleifen“ gibt es bei beiden Kisten: Alle Zinken werden 0,3 mm länger und nach dem Kleben bündig geschliffen.
 
-## Bauen und starten
+## Installieren und aktualisieren
+
+Voraussetzung ist Windows 10 oder 11 (64 Bit). Das Setup installiert BullBox nach `%LocalAppData%\Programs\BullBox`, legt einen Eintrag im
+Startmenü und auf Wunsch eine Desktop-Verknüpfung an. Fehlt die .NET 10 Desktop Runtime, lädt es sie einmalig in den
+Unterordner `dotnet` des Programmordners, nur für BullBox.
+
+**Aktualisieren:** Auf der Startseite stehen oben rechts die Versionsnummer und ein Knopf. Gibt es eine neue Version, hat er einen Punkt:
+Ein Klick lädt das neue Setup, installiert es und startet BullBox neu. Sonst öffnet er dieses Projekt auf GitHub. Das Setup
+noch einmal auszuführen geht auch. Voreinstellungen und Entwürfe bleiben erhalten.
+
+**Deinstallieren:** *Einstellungen → Apps → Installierte Apps → BullBox*. Gespeicherte Entwürfe bleiben immer erhalten, die
+Voreinstellungen nur, wenn du die Rückfrage mit „Nein“ beantwortest.
+
+**Ohne Setup:** An jedem [Release](https://github.com/bullworks-at/BullBox/releases) hängt auch die einzelne `BullBox.exe`. Sie braucht die
+installierte [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0), der Knopf führt dort nur zur Download-Seite.
+
+### Hinweis zu Windows SmartScreen
+
+Windows warnt bei Programmen, die nicht mit einem gekauften Zertifikat signiert sind und noch selten heruntergeladen wurden.
+Weiter geht es mit „Weitere Informationen“ → „Trotzdem ausführen“, im Browser mit „Beibehalten“. Lade das Setup nur von
+der [Release-Seite](https://github.com/bullworks-at/BullBox/releases): Dort baut GitHub es automatisch aus dem Code dieses Repositorys
+(`.github/workflows/release.yml`).
+
+## Selbst bauen
 
 Doppelklick auf `build.bat`. Die fertige EXE liegt danach in `publish\BullBox.exe`.
 Nötig ist das .NET 10 SDK.
@@ -79,15 +109,20 @@ Ausschnitte stehen links im Editor und können dort entfernt werden.
 Das Mikrofon im Chat öffnet die Spracheingabe von Windows. Dabei verarbeitet Microsoft die Sprache, BullBox bekommt nur den
 fertigen Text.
 
-BullBox überträgt nur etwas, wenn du im Chat eine Nachricht sendest: deine Nachricht, den
-bisherigen Chat und die Werte der Box, und zwar an Claude.
+Im Chat gehen deine Nachricht, der bisherige Chat und die Werte der Box an Claude, aber erst, wenn du sie absendest.
+
+BullBox fragt beim Start höchstens einmal pro Woche bei GitHub nach der neuesten Version. Übertragen werden dabei nur die
+üblichen Verbindungsdaten und die installierte Versionsnummer. Geladen und installiert wird ein Update erst nach deinem Klick.
+
+Sonst überträgt BullBox nichts.
 Voreinstellungen liegen in `%AppData%\BullBox\settings.json`. Passwörter und
 Zugriffstoken speichert BullBox nicht.
 
 ## Hochladen
 
 `push.bat` arbeitet wie die von BullDeck: Vergleich mit GitHub samt Versionsnummern, neuere Änderungen auf Wunsch holen,
-hochladen, danach auf Wunsch die Version erhöhen und ein Release mit der EXE veröffentlichen (dafür braucht es die GitHub CLI).
+hochladen, danach auf Wunsch die Version erhöhen und ein Release veröffentlichen (dafür braucht es die GitHub CLI).
+Bei jedem Release baut GitHub `BullBox-Setup.exe` und `BullBox.exe` und hängt sie nach einigen Minuten an.
 
 ## Design
 
@@ -103,5 +138,6 @@ Rundungen für Hell und Dunkel. Die Steuerelemente dazu stehen in `Design/Theme.
 | `Assets` | Programmicon (ICO und SVG) |
 | `Core` | Berechnung, Schnittplan, SVG, Voreinstellungen (ohne Oberfläche) |
 | `Assistant` | Anfrage und Antwort, Anbindung von Claude |
+| `installer` | Setup (Inno Setup) und das Laden von .NET 10 |
 | `Design` | Designvorlage und ihre Umsetzung für WPF |
 | `Views` | Startseite, Editor, Voreinstellungen, 2D, 3D, Chat |
