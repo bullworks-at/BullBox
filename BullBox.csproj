@@ -10,7 +10,7 @@
     <RootNamespace>BullBox</RootNamespace>
     <AssemblyName>BullBox</AssemblyName>
     <ApplicationIcon>Assets/BullBox.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Company>bullworks-at</Company>
     <!-- Die EXE sucht .NET zuerst im Unterordner "dotnet" (legt BullBox-Setup.exe an, wenn .NET 10 fehlt), dann das
          installierte. Das wirkt nur ohne PublishSingleFile, deshalb baut der Workflow das Setup aus einzelnen Dateien. -->
