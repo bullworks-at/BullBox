@@ -20,6 +20,7 @@ public partial class ChatPanel : UserControl
     private readonly AppSettings _settings;
     private readonly Action<BoxSettings> _apply;
     private readonly List<string> _history = new();
+    private IReadOnlyList<Selection> _selection = Array.Empty<Selection>();
     private CancellationTokenSource? _running;
     private Point _grab;
     private bool _dragging;
@@ -32,6 +33,8 @@ public partial class ChatPanel : UserControl
     /// <summary>Ecke gezogen: links? und oben?; wie weit, misst der Editor an der Maus.</summary>
     public event Action<bool, bool>? CornerDragged;
     public event Action<ChatPlace>? PlaceChosen;
+    /// <summary>Eine angeklickte Stelle soll nicht mehr gelten.</summary>
+    public event Action<Selection>? Unselected;
 
     public ChatPanel(AppSettings settings, Action<BoxSettings> apply)
     {
@@ -114,6 +117,28 @@ public partial class ChatPanel : UserControl
         Hint.Visibility = Visibility.Visible;
     }
 
+    /// <summary>Zeigt über dem Eingabefeld, worauf sich die nächste Nachricht bezieht.</summary>
+    public void ShowSelection(IReadOnlyList<Selection> selection)
+    {
+        _selection = selection;
+        Picked.Children.Clear();
+        for (int i = 0; i < selection.Count; i++)
+        {
+            Selection item = selection[i];
+            var chip = new Button
+            {
+                Content = (selection.Count > 1 ? $"{i + 1}. " : "") + item.Title + "  ✕",
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(0, 0, 6, 4),
+                ToolTip = item.Details + "\n\nKlick entfernt die Auswahl.",
+            };
+            AutomationProperties.SetName(chip, item.Title + " entfernen");
+            chip.Click += (_, _) => Unselected?.Invoke(item);
+            Picked.Children.Add(chip);
+        }
+        PickedArea.Visibility = selection.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnInputKey(object sender, KeyEventArgs e)
     {
         // Vor dem Textfeld abfangen: Enter sendet, mit Umschalt fügt das Textfeld selbst eine neue Zeile ein
@@ -140,9 +165,11 @@ public partial class ChatPanel : UserControl
         InputBox.Clear();
         InputBox.Focus();
 
-        AddMessage("Du: " + text);
+        // Festhalten, was jetzt gilt; die Auswahl kann sich ändern, während Claude antwortet
+        string titles = string.Join("; ", _selection.Select(x => x.Title));
+        AddMessage("Du: " + text + (titles.Length > 0 ? "\n↳ " + titles : ""));
         TextBox status = AddMessage("Claude denkt nach …");
-        string prompt = BoxAssistant.BuildPrompt(text, _settings.Box, _history.TakeLast(8));
+        string prompt = BoxAssistant.BuildPrompt(text, _settings.Box, _history.TakeLast(8), _selection.Select(x => x.Details).ToList());
         _running = new CancellationTokenSource();
         SetBusy(true);
         try
@@ -151,7 +178,7 @@ public partial class ChatPanel : UserControl
             string raw = await new ClaudeClient(_settings.ClaudeModel).AskAsync(prompt, token);
             token.ThrowIfCancellationRequested();
             Messages.Children.Remove(status);
-            ShowAnswer(text, raw);
+            ShowAnswer(titles.Length > 0 ? $"{text} (angeklickt: {titles})" : text, raw);
         }
         catch (OperationCanceledException)
         {

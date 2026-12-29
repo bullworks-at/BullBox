@@ -73,17 +73,11 @@ public static class Measuring
         MeasurePoint? best = null;
         double score = double.MaxValue;
 
-        // Nur sichtbare Punkte fangen, nicht solche auf der Rückseite der Box
-        bool Visible(Vec3 shown)
-        {
-            var front = Pick(parts, thickness, explode, view, view.ToScreen(shown));
-            return front == null || view.Depth(front.Value.Point + front.Value.Part.N * explode) > view.Depth(shown) - 0.5;
-        }
         void Try(Part part, Pt uv, double n, double range)
         {
             Vec3 position = Space(part, uv, n), shown = position + part.N * explode;
             double onScreen = (view.ToScreen(shown) - mouse).Length;
-            if (onScreen > range || onScreen >= score || !Visible(shown)) return;
+            if (onScreen > range || onScreen >= score || !IsVisible(shown, parts, thickness, explode, view)) return;
             (best, score) = (new MeasurePoint(position, shown), onScreen);
         }
 
@@ -105,6 +99,13 @@ public static class Measuring
             for (int i = 0; i < loop.Count; i++)
                 Try(plate, Nearest(at, loop[i], loop[(i + 1) % loop.Count]), depth, edgeRange);
         return best ?? new MeasurePoint(point, point + plate.N * explode);
+    }
+
+    /// <summary>Nur sichtbare Punkte zählen, nicht solche auf der Rückseite der Box.</summary>
+    internal static bool IsVisible(Vec3 shown, IReadOnlyList<Part> parts, double thickness, double explode, Projector view)
+    {
+        var front = Pick(parts, thickness, explode, view, view.ToScreen(shown));
+        return front == null || view.Depth(front.Value.Point + front.Value.Part.N * explode) > view.Depth(shown) - 0.5;
     }
 
     /// <summary>Vorderster Punkt der Box unter der Maus.</summary>

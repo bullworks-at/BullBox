@@ -41,10 +41,14 @@
                              AutomationProperties.Name="Nachricht an Claude" />
                 </DockPanel>
             </Border>
+            <!-- In der 3D-Ansicht angeklickte Stellen; ein Klick entfernt sie -->
+            <ScrollViewer x:Name="PickedArea" DockPanel.Dock="Bottom" MaxHeight="96" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <WrapPanel x:Name="Picked" />
+            </ScrollViewer>
             <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
                 <StackPanel x:Name="Messages" Margin="0,0,12,0">
                     <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{DynamicResource bw-muted}"
-                               Text="Zum Beispiel: „Mach die Box 2 cm breiter“, „Oben offen“, „Vorne unten eine 38 mm hohe Öffnung über die ganze Breite“ oder „Hinten ein 8-mm-Loch für ein Kabel“." />
+                               Text="Zum Beispiel: „Mach die Box 2 cm breiter“, „Oben offen“, „Vorne unten eine 38 mm hohe Öffnung über die ganze Breite“ oder „Hinten ein 8-mm-Loch für ein Kabel“.&#10;&#10;In der 3D-Ansicht kannst du Flächen, Kanten und Rundungen anklicken und dann zum Beispiel schreiben: „Mach hier ein 10-mm-Loch“. Mit Strg wählst du mehrere aus." />
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

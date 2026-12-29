@@ -26,16 +26,22 @@ public sealed class NumberField : StackPanel
     {
         _get = get;
         _standard = standard;
-        Margin = unit == null ? new Thickness(0, 0, 8, 0) : new Thickness(0, 0, 0, 12);
+        Margin = unit == null ? new Thickness(0, 0, 8, 0) : new Thickness(0, 0, 0, 10);
 
-        var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-        title.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        if (info != null) title.Children.Add(new InfoIcon { Title = label, Text = info, Margin = new Thickness(4, 0, 0, 0) });
-        Children.Add(title);
+        // Mit Einheit steht die Beschriftung links wie in der Designvorlage, die schmalen Felder nebeneinander haben sie darüber
+        var text = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+        text.SetResourceReference(StyleProperty, "FieldLabel");
+        InfoIcon? icon = info == null ? null : new InfoIcon { Title = label, Text = info, Margin = new Thickness(4, 0, 0, 0) };
+        if (unit == null)
+        {
+            var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            title.Children.Add(text);
+            if (icon != null) title.Children.Add(icon);
+            Children.Add(title);
+        }
 
         if (unit == null)
         {
-            _box.Padding = new Thickness(5, 6, 3, 6);
             if (standard is double original)
             {
                 _reset = ResetButton(label, original);
@@ -55,8 +61,12 @@ public sealed class NumberField : StackPanel
         }
         else
         {
+            text.Width = 104;
             _box.Width = 110;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(text);
+            row.Children.Add(new Border { Width = 30, Child = icon });
+            _box.Margin = new Thickness(6, 0, 0, 0);
             row.Children.Add(_box);
             row.Children.Add(new TextBlock { Text = unit, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             Children.Add(row);

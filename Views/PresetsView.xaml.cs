@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using BullBox.Core;
+using Bullworks.Design;
 
 namespace BullBox.Views;
 

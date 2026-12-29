@@ -33,6 +33,9 @@ public partial class EditorView : UserControl
     /// <summary>Name oder Inhalt des Entwurfs hat sich geändert.</summary>
     public event Action? DesignChanged;
 
+    /// <summary>Meldung für die Fußzeile.</summary>
+    public event Action<string>? Reported;
+
     public EditorView(AppSettings settings, DesignSession design)
     {
         _settings = settings;
@@ -65,6 +68,8 @@ public partial class EditorView : UserControl
             _settings.Box = box;
             Reload();
         });
+        _chat.Unselected += item => BoxArea.Unselect(item);
+        BoxArea.SelectionChanged += () => _chat.ShowSelection(BoxArea.Selection);
         _chat.Dragged += (e, grab) => ShowGhost(DropTarget(e, grab));
         _chat.Dropped += (e, grab) => ApplyDrop(DropTarget(e, grab));
         _chat.DragCancelled += () => Ghost.Visibility = Visibility.Collapsed;
@@ -101,7 +106,10 @@ public partial class EditorView : UserControl
     public void ShowDesign()
     {
         _chat.Reset();
+        BoxArea.ClearSelection();
         Reload();
+        PlanArea.ResetView();
+        BoxArea.ResetView();
     }
 
     /// <summary>Speichert unter dem bisherigen Namen oder fragt danach. Liefert false, wenn nicht gespeichert wurde.</summary>
@@ -144,6 +152,7 @@ public partial class EditorView : UserControl
         }
         SettingsStore.Save(_settings); // Liste der letzten Entwürfe sofort sichern
         UpdateName();
+        Reported?.Invoke("Gespeichert: " + path);
         return true;
     }
 
@@ -218,6 +227,7 @@ public partial class EditorView : UserControl
     {
         UpdateName();
         BoxSettings s = _settings.Box;
+        ThicknessText.Text = string.Format(CultureInfo.GetCultureInfo("de-AT"), "{0:0.##} mm", s.Thickness);
         string? error = s.Validate();
         ErrorText.Text = error ?? "";
         ErrorText.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
@@ -441,11 +451,12 @@ public partial class EditorView : UserControl
             WriteFile(dialog.FileName, StepExporter.Export(_parts, s, Path.GetFileNameWithoutExtension(dialog.FileName)));
     }
 
-    private static void WriteFile(string path, string content)
+    private void WriteFile(string path, string content)
     {
         try
         {
             File.WriteAllText(path, content, new UTF8Encoding(false));
+            Reported?.Invoke("Exportiert: " + path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -1,13 +1,13 @@
+// bullworks-design/wpf: nicht im Projekt ändern, build.bat ersetzt diese Datei. Änderungen im Ordner bullworks-design machen.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
-using BullBox.Core;
 using Microsoft.Win32;
 
-namespace BullBox;
+namespace Bullworks.Design;
 
 /// <summary>
 /// Überträgt die Vorlage bullworks-design.css auf WPF: Aus --bw-ink wird die Ressource "bw-ink" usw.
@@ -20,6 +20,9 @@ public static class ThemeManager
     private static bool _watching;
 
     public static bool IsDark { get; private set; }
+
+    /// <summary>Hell/Dunkel oder die Vorlage hat gewechselt; für selbst gezeichnete Ansichten.</summary>
+    public static event Action? Changed;
 
     public static void Apply(AppTheme theme)
     {
@@ -51,6 +54,7 @@ public static class ThemeManager
         resources["bw-font-mono"] = new FontFamily(Template.Fonts("bw-font-mono", "Consolas"));
 
         foreach (Window window in Application.Current.Windows) ColorTitleBar(window);
+        Changed?.Invoke();
     }
 
     /// <summary>Passt die Windows-Titelleiste an hell oder dunkel an.</summary>
@@ -73,6 +77,7 @@ public static class ThemeManager
     private static bool WindowsIsDark() => Registry.GetValue(
         @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
 
-    [DllImport("dwmapi.dll")]
+    // Nur aus dem Windows-Ordner laden, nie eine gleichnamige Datei neben dem Programm
+    [DllImport("dwmapi.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 }

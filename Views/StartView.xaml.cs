@@ -3,10 +3,10 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BullBox.Core;
+using Bullworks.Design;
 
 namespace BullBox.Views;
 
@@ -16,48 +16,26 @@ public partial class StartView : UserControl
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-AT");
     private readonly AppSettings _settings;
     private readonly DesignSession _design;
+    private readonly InstallUpdate? _install;
 
     public event Action<BoxType>? BoxSelected;
     public event Action? PresetsRequested;
     public event Action? OpenRequested;
-    public event Action? UpdateRequested;
     public event Action<string>? RecentSelected;
 
-    public StartView(AppSettings settings, DesignSession design)
+    /// <param name="install">Installiert Updates; ohne führt der Knopf zur Release-Seite auf GitHub.</param>
+    public StartView(AppSettings settings, DesignSession design, InstallUpdate? install)
     {
         _settings = settings;
         _design = design;
+        _install = install;
         InitializeComponent();
-        VersionText.Text = "Version " + Updater.CurrentVersion;
         ShowUpdate(null);
     }
 
-    /// <summary>Knopf oben rechts: mit neuer Version hervorgehoben, sonst führt er zum Projekt auf GitHub.</summary>
-    public void ShowUpdate(string? error)
-    {
-        string? newer = _settings.Update.Newer;
-        string tip = newer != null ? $"Neue Version {newer} verfügbar"
-            : "Projekt auf GitHub öffnen" + (error != null ? $" (Update-Prüfung: {error})" : "");
-        UpdateButton.ToolTip = tip;
-        AutomationProperties.SetName(UpdateButton, tip);
-        UpdateDot.Visibility = newer != null ? Visibility.Visible : Visibility.Collapsed;
-        if (newer != null)
-        {
-            UpdateButton.SetResourceReference(ForegroundProperty, "bw-ink");
-            UpdateButton.SetResourceReference(BorderBrushProperty, "bw-accent");
-        }
-        else
-        {
-            UpdateButton.ClearValue(ForegroundProperty);
-            UpdateButton.ClearValue(BorderBrushProperty);
-        }
-    }
-
-    private void OnUpdate(object sender, RoutedEventArgs e)
-    {
-        if (_settings.Update.Newer != null) UpdateRequested?.Invoke();
-        else Browser.Open(Updater.RepoUrl);
-    }
+    /// <summary>Version und Knopf oben rechts nach einer Update-Prüfung erneuern.</summary>
+    public void ShowUpdate(string? error) =>
+        Version.Show(Updater.CurrentVersion, Updater.RepoUrl, _settings.Update.Newer, error, _install);
 
     /// <summary>Baut die Liste der letzten Entwürfe neu auf.</summary>
     public void RefreshRecent()

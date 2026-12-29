@@ -26,6 +26,8 @@ Der Programmcode ist eigenständig geschrieben.
 
 „Zinken zum Abschleifen“ gibt es bei beiden Kisten: Alle Zinken werden 0,3 mm länger und nach dem Kleben bündig geschliffen.
 
+Neben dem Titel links oben zeigt ein Knopf die Materialdicke, ein Klick darauf öffnet die Voreinstellungen.
+
 ## Installieren und aktualisieren
 
 Voraussetzung ist Windows 10 oder 11 (64 Bit). Das Setup installiert BullBox nach `%LocalAppData%\Programs\BullBox`, legt einen Eintrag im
@@ -59,7 +61,9 @@ Nötig ist das .NET 10 SDK.
 | Ansicht | Maus |
 |---|---|
 | 2D-Plan | Mausrad zoomt, Ziehen verschiebt, Doppelklick passt ein |
-| 3D-Ansicht | Ziehen dreht, Ziehen mit der rechten Taste verschiebt, Mausrad zoomt, Doppelklick setzt zurück |
+| 3D-Ansicht | Klick wählt eine Fläche, Kante oder Rundung für den Chat aus, Ziehen dreht, Ziehen mit der rechten Taste verschiebt, Mausrad zoomt, Doppelklick setzt zurück |
+| Beide Ansichten | Mittlere Maustaste oder Leertaste + Ziehen verschiebt |
+| Fußzeile | Zoom für die sichtbare Ansicht: „Ganzer Bildschirm“, „Seitenbreite“ (Strg+0), „100 %“ (Strg+1), Strg+Plus und Strg+Minus, Regler und Prozentfeld. Bei 100 % ist 1 mm etwa 1 mm am Bildschirm. Links stehen Meldungen, zum Beispiel wohin gespeichert wurde. |
 
 „Bemaßung anzeigen“ blendet Innenmaße (blau), Außenmaße (orange) oder beide ein. „Messen“ zeigt den Abstand zwischen
 zwei angeklickten Punkten; Ecken, Lochmitten und Kanten werden gefangen. Beides funktioniert im 2D-Plan und in der
@@ -92,6 +96,10 @@ Claude-Abo (Pro oder höher) und Claude Code; Claude Desktop allein reicht nicht
 
 Dieselbe Anleitung mit kopierbaren Befehlen steht in den Voreinstellungen hinter dem Info-Symbol.
 
+**Stellen anklicken:** Ein Klick in der 3D-Ansicht wählt eine Fläche, eine Kante oder eine Rundung aus, mit Strg auch mehrere. Sie wird
+hervorgehoben und steht über dem Eingabefeld. Claude weiß dann, was „hier“ oder „diese Kante“ meint, zum Beispiel bei „Mach hier ein
+10-mm-Loch“. Ein Klick daneben hebt die Auswahl auf.
+
 Der Chat lässt sich an seiner Titelzeile verschieben: frei schwebend, an jeden Rand der Anzeige oder links unter
 „Messen“. An den Ecken ändert man die Größe; angedockt und bis zu beiden Enden gezogen füllt
 er den ganzen Rand. Das Menü „…“ bietet dieselben Plätze. Die Breite des linken Bereichs ändert man an dessen rechtem Rand,
@@ -109,7 +117,7 @@ Ausschnitte stehen links im Editor und können dort entfernt werden.
 Das Mikrofon im Chat öffnet die Spracheingabe von Windows. Dabei verarbeitet Microsoft die Sprache, BullBox bekommt nur den
 fertigen Text.
 
-Im Chat gehen deine Nachricht, der bisherige Chat und die Werte der Box an Claude, aber erst, wenn du sie absendest.
+Im Chat gehen deine Nachricht, der bisherige Chat, die Werte der Box und die angeklickten Stellen an Claude, aber erst, wenn du sie absendest.
 
 BullBox fragt beim Start höchstens einmal pro Woche bei GitHub nach der neuesten Version. Übertragen werden dabei nur die
 üblichen Verbindungsdaten und die installierte Versionsnummer. Geladen und installiert wird ein Update erst nach deinem Klick.
@@ -129,14 +137,15 @@ Bei jedem Release baut GitHub `BullBox-Setup.exe` und `BullBox.exe` und hängt s
 BullBox verwendet die gemeinsame Vorlage `bullworks-design`. `build.bat` prüft bei jedem Bauen, ob sie sich
 geändert hat: zuerst auf GitHub (höhere Version), dann im lokalen Ordner `bullworks-design` (jede Änderung am Inhalt).
 Die Vorlage liegt danach als `Design/bullworks-design.css` im Projekt. BullBox liest daraus Farben, Schriften und
-Rundungen für Hell und Dunkel. Die Steuerelemente dazu stehen in `Design/Theme.xaml`.
+Rundungen für Hell und Dunkel. Steuerelemente, Fußzeile, Versionsnummer und Update-Dialog kommen ebenfalls aus der Vorlage und liegen in
+`Design/wpf`. Diese Dateien nicht im Projekt ändern, `build.bat` ersetzt sie.
 
 ## Aufbau
 
 | Ordner | Inhalt |
 |---|---|
 | `Assets` | Programmicon (ICO und SVG) |
-| `Core` | Berechnung, Schnittplan, SVG, Voreinstellungen (ohne Oberfläche) |
+| `Core` | Berechnung, Auswahl an der Box, Schnittplan, SVG, Voreinstellungen (ohne Oberfläche) |
 | `Assistant` | Anfrage und Antwort, Anbindung von Claude |
 | `installer` | Setup (Inno Setup) und das Laden von .NET 10 |
 | `Design` | Designvorlage und ihre Umsetzung für WPF |

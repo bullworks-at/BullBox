@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Bullworks.Design;
 
 namespace BullBox.Core;
 
-public enum AppTheme { System, Light, Dark }
 public enum DimensionMode { Inner, Outer, Both }
 
 public sealed class AppSettings
@@ -21,7 +21,7 @@ public sealed class AppSettings
     public List<string> Recent { get; set; } = new();
     public string ClaudeModel { get; set; } = "";
     public AppTheme Theme { get; set; } = AppTheme.System;
-    public double PanelWidth { get; set; } = 300;
+    public double PanelWidth { get; set; } = 370;
     public ChatLayout Chat { get; set; } = new();
     public bool ShowDimensions { get; set; }
     public DimensionMode Dimensions { get; set; } = DimensionMode.Both;
@@ -52,7 +52,7 @@ public static class SettingsStore
                     if (loaded.Defaults.Validate() != null) loaded.Defaults = new BoxSettings();
                     loaded.Box = loaded.Defaults.Clone();
                     if (loaded.Chat?.IsValid() != true) loaded.Chat = new ChatLayout();
-                    if (!(loaded.PanelWidth >= 260 && loaded.PanelWidth <= 480)) loaded.PanelWidth = 300;
+                    if (!(loaded.PanelWidth >= 370 && loaded.PanelWidth <= 480)) loaded.PanelWidth = 370;
                     loaded.Recent ??= new List<string>();
                     loaded.ClaudeModel ??= "";
                     loaded.Update ??= new UpdateState();

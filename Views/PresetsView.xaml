@@ -12,30 +12,30 @@
         </DockPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <WrapPanel>
-                <Border Style="{StaticResource Panel}" Width="340" Margin="0,0,16,16" VerticalAlignment="Top"><StackPanel>
+                <Border Style="{StaticResource Panel}" Width="380" Margin="0,0,16,16" VerticalAlignment="Top"><StackPanel>
                     <TextBlock Text="Standardeinstellungen" Style="{StaticResource H2}" Margin="0,0,0,12" />
                     <StackPanel x:Name="DefaultFields" />
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <TextBlock Text="Innenecken" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <views:InfoIcon Title="Innenecken" Margin="4,0,0,0"
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                        <TextBlock Text="Innenecken" Style="{StaticResource FieldLabel}" Width="104" VerticalAlignment="Center" />
+                        <views:InfoIcon Title="Innenecken" Margin="4,0,8,0"
                                         Text="Der Laserstrahl ist rund und lässt in Innenecken etwas Material stehen.&#10;&#10;„Überschnitt“ sticht dort ganz kurz in die Ecke, damit sich die Zinken bis zum Anschlag einstecken lassen. „Scharf“ schneidet nur die gerade Kontur." />
+                        <ComboBox x:Name="CornerBox" Width="150" HorizontalAlignment="Left" SelectionChanged="OnCorner"
+                                  AutomationProperties.Name="Innenecken">
+                            <ComboBoxItem Content="Scharf" />
+                            <ComboBoxItem Content="Überschnitt" />
+                        </ComboBox>
                     </StackPanel>
-                    <ComboBox x:Name="CornerBox" Width="150" HorizontalAlignment="Left" Margin="0,0,0,12" SelectionChanged="OnCorner"
-                              AutomationProperties.Name="Innenecken">
-                        <ComboBoxItem Content="Scharf" />
-                        <ComboBoxItem Content="Überschnitt" />
-                    </ComboBox>
                     <StackPanel Orientation="Horizontal">
                         <CheckBox x:Name="LabelsBox" Content="Teile beschriften" VerticalAlignment="Center" Click="OnLabels" />
                         <views:InfoIcon Title="Teile beschriften" Margin="4,0,0,0"
                                         Text="Schreibt den Namen jeder Platte in den Plan, in die SVG-Datei und in die 3D-Ansicht, zum Beispiel „Vorne“. So findest du beim Zusammenbauen schnell das richtige Teil.&#10;&#10;Auch das Referenzmaß bekommt dann eine Beschriftung." />
                     </StackPanel>
                 </StackPanel></Border>
-                <Border Style="{StaticResource Panel}" Width="340" Margin="0,0,16,16" VerticalAlignment="Top"><StackPanel>
+                <Border Style="{StaticResource Panel}" Width="380" Margin="0,0,16,16" VerticalAlignment="Top"><StackPanel>
                     <TextBlock Text="Fingerzinken" Style="{StaticResource H2}" Margin="0,0,0,12" />
                     <StackPanel x:Name="FingerFields" />
                 </StackPanel></Border>
-                <Border Style="{StaticResource Panel}" Width="340" Margin="0,0,0,16" VerticalAlignment="Top"><StackPanel>
+                <Border Style="{StaticResource Panel}" Width="380" Margin="0,0,0,16" VerticalAlignment="Top"><StackPanel>
                     <TextBlock Text="Aussehen" Style="{StaticResource H2}" Margin="0,0,0,12" />
                     <ComboBox x:Name="ThemeBox" HorizontalAlignment="Stretch" Margin="0,0,0,24" SelectionChanged="OnTheme"
                               AutomationProperties.Name="Helles oder dunkles Aussehen">

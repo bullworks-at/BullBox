@@ -3,10 +3,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using BullBox.Core;
 using BullBox.Views;
+using Bullworks.Design;
 using Microsoft.Win32;
 
 namespace BullBox;
@@ -27,7 +30,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => _navigation.Dispose();
         InitializeComponent();
         _design = new DesignSession(_settings);
-        _start = new StartView(_settings, _design);
+        _start = new StartView(_settings, _design, Updater.IsInstalled ? new InstallUpdate(DownloadAndInstall) : null);
         _editor = new EditorView(_settings, _design);
 
         _start.BoxSelected += type =>
@@ -43,14 +46,18 @@ public partial class MainWindow : Window
             if (ConfirmLeave()) ShowStart();
         };
         _editor.PresetsRequested += () => ShowPresets(forDesign: true);
-        _editor.DesignChanged += UpdateTitle;
+        _editor.DesignChanged += () =>
+        {
+            if (_design.IsDirty) Footer.Status(""); // „Gespeichert“ stimmt dann nicht mehr
+            UpdateTitle();
+        };
+        _editor.Reported += text => Footer.Status(text);
 
         Closing += (_, e) =>
         {
             if (!ConfirmLeave()) e.Cancel = true;
             else SettingsStore.Save(_settings);
         };
-        _start.UpdateRequested += () => new UpdateWindow(_settings.Update, InstallUpdate) { Owner = this }.ShowDialog();
         _editor.ViewChanged += UpdateNavigation;
         Loaded += (_, _) => _navigation.Connect();
         Loaded += async (_, _) =>
@@ -62,8 +69,16 @@ public partial class MainWindow : Window
         ShowStart();
     }
 
+    /// <summary>Für den Update-Dialog der Designvorlage; liefert den Text, der danach dort steht.</summary>
+    private async Task<string> DownloadAndInstall(IProgress<double> progress, CancellationToken cancel)
+    {
+        string setup = await Updater.DownloadAsync(_settings.Update, progress, cancel);
+        cancel.ThrowIfCancellationRequested();
+        return RunSetup(setup) ? "Das Setup wird gestartet, BullBox schließt sich …" : "Das Update wurde nicht installiert.";
+    }
+
     /// <summary>Startet das geladene Setup und beendet BullBox. Das Setup wartet darauf und startet danach die neue Version.</summary>
-    private bool InstallUpdate(string setup)
+    private bool RunSetup(string setup)
     {
         if (!ConfirmLeave()) return false;
         try
@@ -78,12 +93,18 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private void UpdateNavigation() =>
-        _navigation.ActiveView = ReferenceEquals(Host.Content, _editor) ? _editor.ActiveView : null;
+    /// <summary>3D-Maus und Fußzeile bedienen immer die sichtbare Ansicht. Auf den anderen Seiten ist der Zoom gesperrt.</summary>
+    private void UpdateNavigation()
+    {
+        INavigationView? view = ReferenceEquals(Host.Content, _editor) ? _editor.ActiveView : null;
+        _navigation.ActiveView = view;
+        if (!ReferenceEquals(Footer.Target, view)) Footer.Target = view as IZoomTarget;
+    }
 
     private void ShowStart()
     {
         _start.RefreshRecent();
+        Footer.Status("");
         Host.Content = _start;
         UpdateTitle();
     }
@@ -91,6 +112,7 @@ public partial class MainWindow : Window
     private void ShowEditor()
     {
         _editor.ShowDesign();
+        Footer.Status("");
         Host.Content = _editor;
         UpdateTitle();
     }

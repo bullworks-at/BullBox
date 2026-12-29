@@ -7,11 +7,12 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using BullBox.Core;
+using Bullworks.Design;
 
 namespace BullBox.Views;
 
-/// <summary>Frei drehbare 3D-Ansicht. Ziehen dreht, mit der rechten Taste verschiebt es, Mausrad zoomt, Doppelklick setzt die Ansicht zurück; beim Messen setzt ein Klick Punkte.</summary>
-public sealed class Box3DView : Border, INavigationView
+/// <summary>Frei drehbare 3D-Ansicht. Ziehen dreht, mit der rechten oder mittleren Taste verschiebt es, Mausrad zoomt, Doppelklick setzt die Ansicht zurück. Ein Klick wählt eine Fläche, Kante oder Rundung für den Chat aus, mit Strg mehrere; beim Messen setzt er Punkte.</summary>
+public sealed class Box3DView : Border, INavigationView, IZoomTarget
 {
     private static readonly Vector3D XAxis = new(1, 0, 0), YAxis = new(0, 1, 0);
 
@@ -20,8 +21,15 @@ public sealed class Box3DView : Border, INavigationView
     private readonly QuaternionRotation3D _rotation = new(StartRotation());
     private readonly TranslateTransform3D _center = new();
     private readonly List<(TranslateTransform3D Shift, Vec3 Normal)> _parts = new();
+    private readonly List<(Part Part, Model3DGroup Group)> _groups = new();
+    private readonly List<(Model3DGroup Group, Model3D Mark)> _marks = new(); // eingefärbte Flächen
+    private List<Selection> _selection = new();
 
-    private double _radius = 100, _zoom = 1, _explode;
+    private readonly SpaceKey _space;
+    private double _radius = 100, _explode;
+    private double _scale = 1, _shownZoom; // Bildpunkte je Millimeter in der Mitte der Box
+    private bool _auto = true; // laufend einpassen, bis jemand zoomt oder verschiebt
+    private MouseButton _panButton;
     private Pt _pan;
     private Point _last, _down;
     private readonly Overlay _overlay;
@@ -53,6 +61,7 @@ public sealed class Box3DView : Border, INavigationView
         layers.Children.Add(viewport);
         layers.Children.Add(_overlay);
         Child = layers;
+        _space = new SpaceKey(this);
         SizeChanged += (_, _) => UpdateCamera();
     }
 
@@ -90,6 +99,8 @@ public sealed class Box3DView : Border, INavigationView
         _first = _second = _hover = null;
         _box.Children.Clear();
         _parts.Clear();
+        _groups.Clear();
+        _marks.Clear();
         double x = s.InnerWidth, y = s.InnerDepth, h = s.InnerHeight, t = s.Thickness;
         _center.OffsetX = -x / 2;
         _center.OffsetY = -y / 2;
@@ -107,7 +118,9 @@ public sealed class Box3DView : Border, INavigationView
             if (s.Labels && part.Loops.Count > 0) group.Children.Add(Label(part, t));
             _box.Children.Add(group);
             _parts.Add((shift, part.N));
+            _groups.Add((part, group));
         }
+        if (_selection.Count > 0) SetSelection(Picking.Refresh(_selection, parts, _settings));
         ApplyExplode();
         UpdateCamera();
     }
@@ -123,24 +136,143 @@ public sealed class Box3DView : Border, INavigationView
     }
 
     /// <summary>Abstand der Kamera, bei dem die ganze Box ins Bild passt.</summary>
-    private double FitDistance
+    private double FitDistance(FitMode mode)
     {
-        get
-        {
-            // FieldOfView gilt in WPF waagrecht; bei breiten Fenstern begrenzt die Höhe.
-            double half = Math.Tan(_camera.FieldOfView / 2 * Math.PI / 180);
-            if (ActualWidth > ActualHeight && ActualHeight > 0) half *= ActualHeight / ActualWidth;
-            return (_radius + _explode) / Math.Sin(Math.Atan(half)) * 1.03;
-        }
+        // FieldOfView gilt in WPF waagrecht; bei breiten Fenstern begrenzt die Höhe.
+        double half = HalfAngle;
+        if (mode == FitMode.All && ActualWidth > ActualHeight && ActualHeight > 0) half *= ActualHeight / ActualWidth;
+        return (_radius + _explode) / Math.Sin(Math.Atan(half)) * 1.03;
     }
+
+    /// <summary>Tangens des halben waagrechten Blickwinkels.</summary>
+    private double HalfAngle => Math.Tan(_camera.FieldOfView / 2 * Math.PI / 180);
+
+    // Rechnet Kameraabstand in Bildpunkte je Millimeter um und zurück, gemessen in der Mitte der Box
+    private double Swap(double value) => Math.Max(ActualWidth, 1) / (2 * HalfAngle * Math.Max(value, 1e-6));
+
+    private double Scale => _auto ? Swap(FitDistance(FitMode.All)) : _scale;
 
     private void UpdateCamera()
     {
-        double radius = _radius + _explode, distance = FitDistance / _zoom;
+        double radius = _radius + _explode, distance = Swap(Scale);
         _camera.Position = new Point3D(-_pan.X, -_pan.Y, distance);
         _camera.NearPlaneDistance = Math.Max(1, distance - radius * 1.2);
         _camera.FarPlaneDistance = distance + radius * 1.5;
         _overlay.InvalidateVisual();
+        if (Math.Abs(Zoom - _shownZoom) < 1e-6) return;
+        _shownZoom = Zoom;
+        ZoomChanged?.Invoke();
+    }
+
+    // ---- Fußzeile ----
+
+    public event Action? ZoomChanged;
+
+    /// <summary>1 = Originalgröße in der Mitte der Box; Vorderes erscheint durch die Perspektive etwas größer.</summary>
+    public double Zoom => Scale / ViewScale.Original;
+
+    public void ZoomTo(double zoom) => ZoomAt(zoom, new Point(ActualWidth / 2, ActualHeight / 2));
+
+    public void Fit(FitMode mode)
+    {
+        _pan = default;
+        _hover = null;
+        SetScale(Swap(FitDistance(mode)));
+        UpdateCamera();
+    }
+
+    private void SetScale(double scale)
+    {
+        // Höchstens achtmal so groß wie eingepasst, sonst stünde die Kamera in der Box
+        double fit = Swap(FitDistance(FitMode.All)) / ViewScale.Original;
+        _scale = Math.Min(ViewScale.Limit(scale / ViewScale.Original, fit), 8 * fit) * ViewScale.Original;
+        _auto = false;
+    }
+
+    /// <summary>Zoomt so, dass die Stelle unter <paramref name="point"/> stehen bleibt, in der Ebene der Boxmitte.</summary>
+    private void ZoomAt(double zoom, Point point)
+    {
+        double before = 1 / Scale;
+        SetScale(zoom * ViewScale.Original);
+        double change = 1 / _scale - before;
+        _pan = new Pt(_pan.X + (point.X - ActualWidth / 2) * change, _pan.Y - (point.Y - ActualHeight / 2) * change);
+        _hover = null;
+        UpdateCamera();
+    }
+
+    // ---- Auswahl für den Chat ----
+
+    /// <summary>Angeklickte Stellen in der Reihenfolge der Klicks.</summary>
+    public IReadOnlyList<Selection> Selection => _selection;
+
+    public event Action? SelectionChanged;
+
+    public void ClearSelection()
+    {
+        if (_selection.Count > 0) SetSelection(new List<Selection>());
+    }
+
+    public void Unselect(Selection item) => SetSelection(_selection.Where(x => x.Key != item.Key).ToList());
+
+    /// <summary>Ein Klick ersetzt die Auswahl, mit Strg ergänzt er sie. Noch einmal auf dieselbe Stelle hebt sie auf.</summary>
+    private void SelectAt(Point p)
+    {
+        if (_plates.Count == 0 || ActualWidth < 40 || ActualHeight < 40) return;
+        bool add = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        Selection? hit = Picking.Select(new Pt(p.X, p.Y), _plates, _settings, _explode, Projection(), 6);
+        if (hit == null)
+        {
+            if (!add) ClearSelection();
+            return;
+        }
+        bool known = _selection.Any(x => x.Key == hit.Key);
+        if (known && (add || _selection.Count == 1)) Unselect(hit);
+        else SetSelection(add ? _selection.Append(hit).ToList() : new List<Selection> { hit });
+    }
+
+    private void SetSelection(List<Selection> selection)
+    {
+        _selection = selection;
+        foreach (var (group, mark) in _marks) group.Children.Remove(mark);
+        _marks.Clear();
+        double t = _settings.Thickness;
+        foreach (Selection item in selection.Where(x => x.Kind == SelectionKind.Face))
+        {
+            var (part, group) = _groups.FirstOrDefault(g => g.Part.Name == item.Part);
+            if (part == null) continue;
+            // Hauchdünn über der Platte, damit die Farbe nicht flackert; die Beschriftung liegt noch darüber
+            double n = item.Outside ? t + 0.08 : -0.08;
+            var mesh = new MeshGeometry3D();
+            foreach (Trapezoid r in Polygon.ToTrapezoids(part.AllLoops()))
+                Quad(mesh, At(part, r.L0, r.Y0, n), At(part, r.R0, r.Y0, n), At(part, r.R1, r.Y1, n), At(part, r.L1, r.Y1, n));
+            Model3D mark = Model(mesh, Solid(Color.FromRgb(0xF5, 0xB4, 0x2E)));
+            group.Children.Add(mark);
+            _marks.Add((group, mark));
+        }
+        _overlay.InvalidateVisual();
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Kanten und Rundungen als dicke Linie; bei mehreren Stellen dazu die Nummer aus dem Chat.</summary>
+    private void DrawSelection(DrawingContext dc, Projector view, Brush background, double dpi)
+    {
+        if (_selection.Count == 0) return;
+        Brush accent = TryFindResource("bw-accent") as Brush ?? Brushes.Orange;
+        var pen = new Pen(accent, 4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        for (int i = 0; i < _selection.Count; i++)
+        {
+            Selection item = _selection[i];
+            foreach (MarkedLine line in _explode > 0.01 ? item.Apart : item.Joined)
+            {
+                Point[] points = line.Points.Select(p => ToPoint(view.ToScreen(p + line.Shift * _explode))).ToArray();
+                for (int k = 1; k < points.Length; k++) dc.DrawLine(pen, points[k - 1], points[k]);
+            }
+            if (_selection.Count < 2) continue;
+            Part? part = _plates.FirstOrDefault(p => p.Name == item.Part);
+            if (part == null) continue;
+            Vec3 at = part.Origin + part.U * item.At.X + part.V * item.At.Y + part.N * ((item.Outside ? _settings.Thickness : 0) + _explode);
+            DimensionDrawing.Text(dc, ToPoint(view.ToScreen(at)), 0, TryFindResource("bw-ink") as Brush ?? Brushes.Black, background, (i + 1).ToString(), dpi);
+        }
     }
 
     // ---- Maße und Messen ----
@@ -180,6 +312,7 @@ public sealed class Box3DView : Border, INavigationView
             }
         }
 
+        DrawSelection(dc, view, background, dpi);
         if (!_measuring) return;
         MeasurePoint? end = _second ?? _hover;
         if (_first != null && end != null)
@@ -291,18 +424,23 @@ public sealed class Box3DView : Border, INavigationView
 
     // ---- Bedienung ----
 
-    protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
+    // Verschieben: rechte oder mittlere Maustaste, oder Leertaste + Ziehen
+    protected override void OnMouseDown(MouseButtonEventArgs e)
     {
+        base.OnMouseDown(e);
         if (IsMouseCaptured) return; // es wird schon gedreht
+        if (e.ChangedButton is not (MouseButton.Right or MouseButton.Middle) && !(e.ChangedButton == MouseButton.Left && _space.IsDown)) return;
         _last = e.GetPosition(this);
+        _panButton = e.ChangedButton;
         _panning = CaptureMouse();
         if (_panning) Cursor = Cursors.SizeAll;
         e.Handled = true;
     }
 
-    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (!_panning) return;
+        base.OnMouseUp(e);
+        if (!_panning || e.ChangedButton != _panButton) return;
         ReleaseMouseCapture();
         e.Handled = true;
     }
@@ -320,7 +458,9 @@ public sealed class Box3DView : Border, INavigationView
     private void PanBy(Vector pixels)
     {
         if (ActualWidth <= 0) return;
-        double perPixel = 2 * HalfSize.Width * _camera.Position.Z / ActualWidth;
+        double perPixel = 1 / Scale;
+        _scale = Scale; // ab jetzt bleibt der Zoom, wie er ist
+        _auto = false;
         _pan = new Pt(_pan.X + pixels.X * perPixel, _pan.Y - pixels.Y * perPixel);
         UpdateCamera();
     }
@@ -348,7 +488,7 @@ public sealed class Box3DView : Border, INavigationView
             _last = now;
             return;
         }
-        if (!IsMouseCaptured || (_measuring && !_dragging && (now - _down).Length < 4))
+        if (!IsMouseCaptured || (!_dragging && (now - _down).Length < 4))
         {
             if (!_measuring) return;
             _hover = SnapAt(now);
@@ -369,7 +509,12 @@ public sealed class Box3DView : Border, INavigationView
     {
         if (!IsMouseCaptured || _panning) return;
         ReleaseMouseCapture();
-        if (!_measuring || _dragging) return;
+        if (_dragging) return;
+        if (!_measuring)
+        {
+            SelectAt(e.GetPosition(this));
+            return;
+        }
 
         MeasurePoint? point = SnapAt(e.GetPosition(this));
         if (point == null) return;
@@ -387,7 +532,7 @@ public sealed class Box3DView : Border, INavigationView
     public void ResetView()
     {
         _rotation.Quaternion = StartRotation();
-        _zoom = 1;
+        _auto = true;
         _pan = default;
         UpdateCamera();
     }
@@ -409,7 +554,7 @@ public sealed class Box3DView : Border, INavigationView
             _rotation.Quaternion = new Quaternion(x, y, z, w);
             var (pan, distance) = value.ToView(Projection().Center);
             _pan = pan;
-            _zoom = distance > 0 ? Math.Clamp(FitDistance / distance, 0.3, 8) : 8;
+            SetScale(Swap(distance));
             _hover = null;
             UpdateCamera();
         }
@@ -419,7 +564,7 @@ public sealed class Box3DView : Border, INavigationView
     {
         get
         {
-            double half = Math.Tan(_camera.FieldOfView / 2 * Math.PI / 180);
+            double half = HalfAngle;
             return (half, ActualWidth > 0 ? half * ActualHeight / ActualWidth : half);
         }
     }
@@ -439,8 +584,7 @@ public sealed class Box3DView : Border, INavigationView
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        _zoom = Math.Clamp(_zoom * Math.Pow(1.001, e.Delta), 0.3, 8);
-        UpdateCamera();
+        ZoomAt(Zoom * ZoomRange.WheelFactor(e.Delta), e.GetPosition(this));
         e.Handled = true;
     }
 

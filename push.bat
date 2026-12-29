@@ -30,7 +30,7 @@ rem  Beschreibung für den nächsten Upload. Claude hält diesen Text bei jeder
 rem  Änderung aktuell. Ist er leer, fragt push.bat nach.
 rem  Bitte ohne Klammern, Ausrufezeichen, Und-Zeichen, spitze Klammern und Umlaute.
 rem ---------------------------------------------------------------
-set "BESCHREIBUNG=BullBox-Setup.exe mit eigener .NET-Laufzeit bei Bedarf, GitHub baut Setup und EXE bei jedem Release, Versionsnummer und Update-Knopf auf der Startseite, Beschreibung angepasst"
+set "BESCHREIBUNG=Kanten und Rundungen und ganze Platten in der 3D-Ansicht anklicken und im Chat darauf verweisen, Fusszeile mit Zoom, alles aus der gemeinsamen Designvorlage"
 
 cd /d "%~dp0"
 set "PUSH_SELF=%~f0"

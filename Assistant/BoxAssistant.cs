@@ -57,7 +57,8 @@ public static class BoxAssistant
     /// <summary>Plattenname in der Anfrage: klein und ohne Umlaut.</summary>
     private static string Key(string part) => part.ToLowerInvariant().Replace("ä", "ae");
 
-    public static string BuildPrompt(string question, BoxSettings s, IEnumerable<string> history)
+    /// <param name="selected">Beschreibungen der Stellen, die der Benutzer in der 3D-Ansicht angeklickt hat.</param>
+    public static string BuildPrompt(string question, BoxSettings s, IEnumerable<string> history, IReadOnlyList<string>? selected = null)
     {
         var sb = new StringBuilder();
         bool board = s.Type == BoxType.Pegboard;
@@ -117,6 +118,15 @@ public static class BoxAssistant
             sb.AppendLine();
             sb.AppendLine("Bisheriges Gespräch:");
             foreach (string line in lines) sb.AppendLine(line);
+        }
+        if (selected is { Count: > 0 })
+        {
+            sb.AppendLine();
+            sb.AppendLine("Der Benutzer hat in der 3D-Ansicht diese Stellen angeklickt. \"Hier\", \"diese Kante\", \"die Fläche\", \"die Rundung\" und Ähnliches meinen sie:");
+            for (int i = 0; i < selected.Count; i++) sb.AppendLine($"{i + 1}. {selected[i]}");
+            sb.AppendLine("Positionen sind wie bei den Ausschnitten gemessen, auch bei Innenseiten von außen auf die Platte gesehen. " +
+                "Nennt die Nachricht keine Platte oder Position, gelten die der angeklickten Stelle, dann nicht nachfragen und nicht mittig setzen. " +
+                "Nennt sie ausdrücklich etwas anderes, gilt die Nachricht.");
         }
         sb.AppendLine();
         sb.AppendLine("Neue Nachricht: " + question);

@@ -4,7 +4,7 @@
              xmlns:views="clr-namespace:BullBox.Views">
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="PanelColumn" Width="300" MinWidth="260" MaxWidth="480" />
+            <ColumnDefinition x:Name="PanelColumn" Width="370" MinWidth="370" MaxWidth="480" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -41,8 +41,30 @@
                 <views:FillHost Margin="0,0,8,0" ViewportHeight="{Binding ViewportHeight, ElementName=LeftScroll}">
                 <StackPanel>
                     <Button Content="← Startseite" HorizontalAlignment="Left" Click="OnBack" />
-                    <TextBlock x:Name="TypeText" TextWrapping="Wrap" Style="{StaticResource H1}" Margin="0,16,0,2" />
-                    <TextBlock x:Name="NameText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource bw-muted}" Margin="0,0,0,16" />
+                    <DockPanel Margin="0,16,0,16">
+                        <!-- So hoch wie Titel und Name zusammen. Icon und Ziffern sind gleich hoch: 17 px, das sind die Ziffern bei Schriftgröße 24 -->
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Padding="8,0" VerticalAlignment="Stretch" Click="OnPresets"
+                                ToolTip="Materialdicke – öffnet die Voreinstellungen" AutomationProperties.Name="Materialdicke ändern">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox Height="17" Margin="0,3,6,0" VerticalAlignment="Center">
+                                    <Canvas Width="18" Height="22.7">
+                                        <Canvas Canvas.Left="-3" Canvas.Top="-0.65">
+                                            <Rectangle Canvas.Left="3" Canvas.Top="9.5" Width="18" Height="5" RadiusX="1" RadiusY="1"
+                                                       Fill="{DynamicResource bw-ink}" />
+                                            <Path Data="M12,1.5 L12,6.5 M9.5,4.2 L12,6.7 L14.5,4.2 M12,22.5 L12,17.5 M9.5,19.8 L12,17.3 L14.5,19.8"
+                                                  Stroke="{DynamicResource bw-ink}" StrokeThickness="1.7"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                                        </Canvas>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="ThicknessText" FontSize="24" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TypeText" TextWrapping="Wrap" Style="{StaticResource H1}" Margin="0,0,0,2" />
+                            <TextBlock x:Name="NameText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource bw-muted}" />
+                        </StackPanel>
+                    </DockPanel>
                     <UniformGrid x:Name="BoardFields" Rows="1" Margin="0,0,0,12" />
                     <StackPanel x:Name="MarginPanel" Margin="0,0,0,4">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
