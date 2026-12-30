@@ -5,7 +5,7 @@ namespace BullBox.Core;
 public enum ChatPlace { Top, Bottom, Left, Right, Floating, Panel }
 
 /// <summary>
-/// Lage und Größe des Chatfensters im Anzeigebereich von 2D-Plan und 3D-Ansicht.
+/// Lage und Größe des Chatfensters und des Detailbereichs im Anzeigebereich von 2D-Plan und 3D-Ansicht.
 /// Angedockt haftet es an einem Rand. Mit Stretch füllt es dessen ganze Länge und die Anzeige macht Platz,
 /// sonst hat es eine eigene Größe und liegt über der Anzeige.
 /// </summary>

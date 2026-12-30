@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace BullBox.Core;
 
-public enum SelectionKind { Face, Edge, Rounding }
+public enum SelectionKind { Face, Edge, Rounding, Wall }
 
 /// <summary>Linienzug an der Box; beim Auseinanderziehen wandert er mit seiner Platte in Richtung Shift.</summary>
 public sealed record MarkedLine(Vec3 Shift, IReadOnlyList<Vec3> Points);
@@ -18,7 +18,11 @@ public sealed record MarkedLine(Vec3 Shift, IReadOnlyList<Vec3> Points);
 /// <param name="Probe">Punkt auf dem Rand der Platte, an dem sich die Stelle nach einer Änderung wiederfinden lässt.</param>
 /// <param name="Joined">Markierung an der zusammengebauten Box, Apart an der auseinandergezogenen.</param>
 public sealed record Selection(string Key, SelectionKind Kind, string Title, string Details, string Part, bool Outside,
-    Pt At, Pt Probe, IReadOnlyList<MarkedLine> Joined, IReadOnlyList<MarkedLine> Apart);
+    Pt At, Pt Probe, IReadOnlyList<MarkedLine> Joined, IReadOnlyList<MarkedLine> Apart)
+{
+    /// <summary>Gesetzt, wenn ein Stück einer Zwischenwand gemeint ist.</summary>
+    public MissingWall? Wall { get; init; }
+}
 
 /// <summary>Findet heraus, was an der Box unter der Maus liegt, und beschreibt es.</summary>
 public static class Picking
@@ -30,11 +34,12 @@ public static class Picking
     public static Selection? Select(Pt mouse, IReadOnlyList<Part> parts, BoxSettings s, double explode, Projector view, double range)
     {
         double t = s.Thickness;
+        if (SharpCorner(mouse, parts, s, explode, view, range + 2) is { } sharp) return sharp;
         (Part Part, int Loop, int Segment, Pt At)? best = null;
         double nearest = range;
         foreach (Part part in parts)
         {
-            Vec3 shift = part.N * explode;
+            Vec3 shift = part.Away * explode;
             List<List<Pt>> loops = part.AllLoops();
             for (int l = 0; l < loops.Count; l++)
                 foreach (double n in new[] { 0, t })
@@ -60,7 +65,7 @@ public static class Picking
             Vec3 local = point - plate.Origin;
             var at = new Pt(Vec3.Dot(local, plate.U), Vec3.Dot(local, plate.V));
             double depth = Vec3.Dot(local, plate.N);
-            if (depth < Near || depth > t - Near) return Face(plate, depth > t / 2, at);
+            if (depth < Near || depth > t - Near) return Face(plate, depth > t / 2, at, s);
             // Auf der Schnittfläche: gemeint ist die Kante, zu der sie gehört
             var (loop, segment) = NearestSegment(plate, at);
             best = (plate, loop, segment, at);
@@ -74,10 +79,21 @@ public static class Picking
         var result = new List<Selection>();
         foreach (Selection selection in old)
         {
+            if (selection.Wall is { } wall)
+            {
+                // Beim Entfernen anderer Stücke kann sich der Name der Platte ändern
+                Part? holder = parts.FirstOrDefault(p => p.Divider is { } d && d.Axis == wall.Axis && d.Line == wall.Line && d.Spans.Any(q => q.Cell == wall.Cell));
+                if (holder == null) continue;
+                WallSpan span = holder.Divider!.Spans.First(q => q.Cell == wall.Cell);
+                result.Add(WallPiece(holder, selection.Outside, new Pt((span.From + span.To) / 2, holder.InnerHeight / 2)));
+                continue;
+            }
             Part? part = parts.FirstOrDefault(p => p.Name == selection.Part && p.Loops.Count > 0);
             if (part == null) continue;
             Selection? found = null;
-            if (selection.Kind == SelectionKind.Face) found = Face(part, selection.Outside, selection.At);
+            if (selection.Kind == SelectionKind.Face) found = Face(part, selection.Outside, selection.At, s);
+            else if (selection.Key.StartsWith("Außenecke", StringComparison.Ordinal))
+                found = part.EdgeCorners.Select(c => AtCorner(part, c, s, selection.At)).FirstOrDefault(c => c.Key == selection.Key);
             else if (selection.Key.StartsWith("Plattenkante", StringComparison.Ordinal))
                 found = Enumerable.Range(0, Shape(part).Count).Select(i => PlateEdge(part, i, selection.At, selection.Probe, parts, s))
                     .FirstOrDefault(e => e.Key == selection.Key);
@@ -92,18 +108,80 @@ public static class Picking
         return result;
     }
 
+    /// <summary>Scharfe Ecke, an der ein Ausschnitt auf den Plattenrand trifft: die kurze Kante quer durch das Material.</summary>
+    private static Selection? SharpCorner(Pt mouse, IReadOnlyList<Part> parts, BoxSettings s, double explode, Projector view, double range)
+    {
+        Selection? best = null;
+        double nearest = range;
+        foreach (Part part in parts)
+            foreach (EdgeCorner corner in part.EdgeCorners.Where(c => c.Round.Radius == 0))
+            {
+                Vec3 shift = part.Away * explode, a = Space(part, corner.At, 0) + shift, b = Space(part, corner.At, s.Thickness) + shift;
+                Pt from = view.ToScreen(a), to = view.ToScreen(b);
+                double f = Along(mouse, from, to), distance = (from + (to - from) * f - mouse).Length;
+                if (distance >= nearest || !Measuring.IsVisible(a + (b - a) * f, parts, s.Thickness, explode, view)) continue;
+                (best, nearest) = (AtCorner(part, corner, s, corner.At), distance);
+            }
+        return best;
+    }
+
     // ---- Beschreiben ----
 
-    private static Selection Face(Part part, bool outside, Pt at)
+    /// <summary>Außenecke eines Ausschnitts am Plattenrand, scharf oder schon gerundet.</summary>
+    private static Selection AtCorner(Part part, EdgeCorner corner, BoxSettings s, Pt at, IReadOnlyList<Pt>? arc = null)
     {
+        double t = s.Thickness;
+        bool round = corner.Round.Radius > 0;
+        string name = Cutout.CornerNames[corner.Corner];
+        string state = round ? $"gerundet mit Radius {N(corner.Round.Radius)} mm" : "derzeit scharf";
+        MarkedLine[] lines = arc != null
+            ? new[] { 0, t }.Select(n => new MarkedLine(part.Away, arc.Select(p => Space(part, p, n)).ToList())).ToArray()
+            : new[] { new MarkedLine(part.Away, new[] { Space(part, corner.At, 0), Space(part, corner.At, t) }) };
+        return new Selection($"Außenecke {part.Name} {corner.Cutout} {corner.Corner}", round ? SelectionKind.Rounding : SelectionKind.Edge,
+            $"Außenecke {name} am Ausschnitt ({part.Name})",
+            $"Platte {part.Name}: Außenecke \"{name.Replace(' ', '_')}\", an der die Öffnung auf den Plattenrand trifft, {state}, von: Ausschnitt {s.Cutouts[corner.Cutout].Describe()}{InList(corner.Cutout + 1)}",
+            part.Name, true, at, corner.At, lines, lines);
+    }
+
+    private static Selection Face(Part part, bool outside, Pt at, BoxSettings s)
+    {
+        if (part.Divider != null) return WallPiece(part, outside, at);
         string side = outside ? "außen" : "innen";
+        if (s.Type == BoxType.Drawer && part.Name == "Unten" && Compartment(s, at) is { } cell)
+            return new Selection($"Fläche Unten {side}", SelectionKind.Face, $"Fach {cell}{(outside ? " (Unterseite)" : "")}",
+                $"Fach {cell}, {(outside ? "Unterseite" : "Innenseite")} der Platte Unten, {Clicked(at)}", part.Name, outside, at, at,
+                Array.Empty<MarkedLine>(), Array.Empty<MarkedLine>());
         return new Selection($"Fläche {part.Name} {side}", SelectionKind.Face, $"Fläche {part.Name} ({side})",
             $"{(outside ? "Außenseite" : "Innenseite")} der Platte {part.Name}, {Clicked(at)}", part.Name, outside, at, at,
             Array.Empty<MarkedLine>(), Array.Empty<MarkedLine>());
     }
 
+    /// <summary>Spalte und Reihe des Fachs an dieser Stelle des Bodens.</summary>
+    private static string? Compartment(BoxSettings s, Pt at)
+    {
+        static int Find((double From, double To)[] spans, double x) => Array.FindIndex(spans, f => x >= f.From && x <= f.To);
+        int column = Find(s.Drawer.Spans(GridAxis.Columns, s.DrawerFrame), at.X), row = Find(s.Drawer.Spans(GridAxis.Rows, s.DrawerFrame), at.Y);
+        return column < 0 || row < 0 ? null : $"Spalte {column + 1}, Reihe {row + 1}";
+    }
+
+    /// <summary>
+    /// Stück einer Zwischenwand zwischen zwei Kreuzungen, dieselben Stücke wie in der Draufsicht. Fläche und Kanten zählen gleich,
+    /// weil immer die Wand gemeint ist.
+    /// </summary>
+    private static Selection WallPiece(Part part, bool outside, Pt at)
+    {
+        Divider d = part.Divider!;
+        WallSpan span = d.Spans.OrderBy(q => Math.Max(q.From - at.X, at.X - q.To)).First();
+        bool lengthwise = d.Axis == GridAxis.Columns;
+        string between = $"zwischen {(lengthwise ? "Spalte" : "Reihe")} {d.Line + 1} und {d.Line + 2}", place = $"{(lengthwise ? "Reihe" : "Spalte")} {span.Cell + 1}";
+        return new Selection($"Wand {d.Axis} {d.Line} {span.Cell}", SelectionKind.Wall, $"Wand {between}, {place}",
+            $"Zwischenwand {part.Name} {between}, und davon das Stück in {place}", part.Name, outside, at, at, Array.Empty<MarkedLine>(), Array.Empty<MarkedLine>())
+        { Wall = new MissingWall(d.Axis, d.Line, span.Cell) };
+    }
+
     private static Selection Edge(Part part, int loopIndex, int segment, Pt at, IReadOnlyList<Part> parts, BoxSettings s)
     {
+        if (part.Divider != null) return WallPiece(part, true, at);
         double t = s.Thickness;
         List<Pt> loop = part.AllLoops()[loopIndex];
         Pt a = loop[segment], b = loop[(segment + 1) % loop.Count], middle = (a + b) * 0.5;
@@ -112,7 +190,7 @@ public static class Picking
         Selection Make(SelectionKind kind, string title, string details, IReadOnlyList<Pt> path)
         {
             var lines = new List<MarkedLine>();
-            foreach (double n in new[] { 0, t }) lines.Add(new MarkedLine(part.N, path.Select(p => Space(part, p, n)).ToList()));
+            foreach (double n in new[] { 0, t }) lines.Add(new MarkedLine(part.Away, path.Select(p => Space(part, p, n)).ToList()));
             return new Selection($"{part.Name}: {details}", kind, title, $"Platte {part.Name}: {details}, {Clicked(at)}", part.Name, true, at, middle, lines, lines);
         }
 
@@ -141,6 +219,8 @@ public static class Picking
                 if (!On(circle, p)) break;
                 path.Add(p);
             }
+            if (part.EdgeCorners.FirstOrDefault(c => c.Round.Radius > 0 && (c.Round.Center - circle.Center).Length < Near) is { } rounded)
+                return AtCorner(part, rounded, s, at, path);
             Pt toArc = path[path.Count / 2] - circle.Center;
             string radius = $"Radius {N(circle.Radius)} mm";
             var (owner, bounds) = Opening(part, circle.Center, s, inside: true);
@@ -157,7 +237,7 @@ public static class Picking
         {
             string side = Math.Abs(middle.Y - box.Y0) < Near ? "unten" : Math.Abs(middle.Y - box.Y1) < Near ? "oben"
                 : Math.Abs(middle.X - box.X0) < Near ? "links" : "rechts";
-            return Make(SelectionKind.Edge, $"Kante {side} am {(opening[0] == 'L' ? "Loch" : "Ausschnitt")} ({part.Name})", $"Kante {side}, {N((b - a).Length)} mm lang, von: {opening}", new[] { a, b });
+            return Make(SelectionKind.Edge, $"Kante {side} am {(opening[0] == 'L' ? "Loch" : opening[0] == 'S' ? "Schlitz" : "Ausschnitt")} ({part.Name})", $"Kante {side}, {N((b - a).Length)} mm lang, von: {opening}", new[] { a, b });
         }
 
         IReadOnlyList<Pt> shape = Shape(part);
@@ -174,9 +254,9 @@ public static class Picking
         Vec3 from = Space(part, a, 0), to = Space(part, b, 0);
 
         // Die Innenkante liegt auch in der Innenfläche der Nachbarplatte
-        Part? other = parts.FirstOrDefault(q => q != part && Math.Abs(Vec3.Dot(from - q.Origin, q.N)) < 0.01 && Math.Abs(Vec3.Dot(to - q.Origin, q.N)) < 0.01);
+        Part? other = parts.FirstOrDefault(q => q != part && q.Divider == null && Math.Abs(Vec3.Dot(from - q.Origin, q.N)) < 0.01 && Math.Abs(Vec3.Dot(to - q.Origin, q.N)) < 0.01);
         string length = $"innen {N((b - a).Length)} mm lang";
-        MarkedLine Line(Part p, Vec3 offset) => new(p.N, new[] { from + offset, to + offset });
+        MarkedLine Line(Part p, Vec3 offset) => new(p.Away, new[] { from + offset, to + offset });
 
         if (other == null)
         {
@@ -217,6 +297,8 @@ public static class Picking
         if (s.Type == BoxType.Pegboard)
             foreach (RectMm b in Pegboard.Slots(s))
                 if (Fits(b)) return ($"Loch des festen Rasters, Mitte {Point(new Pt((b.X0 + b.X1) / 2, (b.Y0 + b.Y1) / 2))}", b);
+        foreach (RectMm b in part.JointHoles)
+            if (Fits(b)) return ("Schlitz für die Zinken einer Zwischenwand", b);
         return (null, default);
     }
 

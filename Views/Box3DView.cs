@@ -20,13 +20,13 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
     private readonly Model3DGroup _box = new();
     private readonly QuaternionRotation3D _rotation = new(StartRotation());
     private readonly TranslateTransform3D _center = new();
-    private readonly List<(TranslateTransform3D Shift, Vec3 Normal)> _parts = new();
+    private readonly List<(TranslateTransform3D Shift, Vec3 Away)> _parts = new();
     private readonly List<(Part Part, Model3DGroup Group)> _groups = new();
     private readonly List<(Model3DGroup Group, Model3D Mark)> _marks = new(); // eingefärbte Flächen
     private List<Selection> _selection = new();
 
     private readonly SpaceKey _space;
-    private double _radius = 100, _explode;
+    private double _radius = 100, _spread = 1, _explode;
     private double _scale = 1, _shownZoom; // Bildpunkte je Millimeter in der Mitte der Box
     private bool _auto = true; // laufend einpassen, bis jemand zoomt oder verschiebt
     private MouseButton _panButton;
@@ -37,12 +37,14 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
     private BoxSettings _settings = new();
     private DimensionMode? _dimensions;
     private MeasurePoint? _first, _second, _hover;
-    private bool _dragging, _measuring, _panning;
+    private bool _dragging, _measuring, _panning, _moved;
 
     public Box3DView()
     {
         Background = Brushes.Transparent; // damit die Maus überall reagiert
         ClipToBounds = true;
+        Focusable = true; // für die Entf-Taste
+        FocusVisualStyle = null;
 
         var transform = new Transform3DGroup();
         transform.Children.Add(_center);
@@ -106,6 +108,7 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
         _center.OffsetY = -y / 2;
         _center.OffsetZ = -h / 2;
         _radius = Math.Sqrt(Sq(x + 2 * t) + Sq(y + 2 * t) + Sq(h + 2 * t)) / 2;
+        _spread = parts.Select(p => p.Away.Length).DefaultIfEmpty(1).Max();
 
         Material wood = Solid(Color.FromRgb(0xE6, 0xC9, 0x9A));
         Material burnt = Solid(Color.FromRgb(0x7A, 0x52, 0x30));
@@ -117,7 +120,7 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
             group.Children.Add(Model(Sides(part, t), burnt));
             if (s.Labels && part.Loops.Count > 0) group.Children.Add(Label(part, t));
             _box.Children.Add(group);
-            _parts.Add((shift, part.N));
+            _parts.Add((shift, part.Away));
             _groups.Add((part, group));
         }
         if (_selection.Count > 0) SetSelection(Picking.Refresh(_selection, parts, _settings));
@@ -141,7 +144,7 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
         // FieldOfView gilt in WPF waagrecht; bei breiten Fenstern begrenzt die Höhe.
         double half = HalfAngle;
         if (mode == FitMode.All && ActualWidth > ActualHeight && ActualHeight > 0) half *= ActualHeight / ActualWidth;
-        return (_radius + _explode) / Math.Sin(Math.Atan(half)) * 1.03;
+        return (_radius + _spread * _explode) / Math.Sin(Math.Atan(half)) * 1.03;
     }
 
     /// <summary>Tangens des halben waagrechten Blickwinkels.</summary>
@@ -154,7 +157,7 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
 
     private void UpdateCamera()
     {
-        double radius = _radius + _explode, distance = Swap(Scale);
+        double radius = _radius + _spread * _explode, distance = Swap(Scale);
         _camera.Position = new Point3D(-_pan.X, -_pan.Y, distance);
         _camera.NearPlaneDistance = Math.Max(1, distance - radius * 1.2);
         _camera.FarPlaneDistance = distance + radius * 1.5;
@@ -207,6 +210,42 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
 
     public event Action? SelectionChanged;
 
+    /// <summary>Diese Stücke von Zwischenwänden sollen entfernt werden.</summary>
+    public event Action<IReadOnlyList<MissingWall>>? WallsRemoved;
+
+    private bool RemoveSelectedWalls()
+    {
+        List<MissingWall> walls = _selection.Select(x => x.Wall).OfType<MissingWall>().ToList();
+        if (walls.Count == 0) return false;
+        WallsRemoved?.Invoke(walls);
+        return true;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (!e.Handled && e.Key == Key.Delete) e.Handled = RemoveSelectedWalls();
+    }
+
+    /// <summary>Rechtsklick: Eine markierte Wand wird entfernt, eine andere zuerst markiert.</summary>
+    private void RightClickAt(Point p)
+    {
+        if (_measuring || PickAt(p) is not { Wall: not null } hit) return;
+        if (_selection.Any(x => x.Key == hit.Key)) RemoveSelectedWalls();
+        else SetSelection(new List<Selection> { hit });
+    }
+
+    /// <summary>Was liegt unter der Maus? Bei einer Zwischenwand bekommt die Ansicht die Tastatur, damit Entf ankommt.</summary>
+    private Selection? PickAt(Point p)
+    {
+        if (_plates.Count == 0 || ActualWidth < 40 || ActualHeight < 40) return null;
+        Selection? Pick() => Picking.Select(new Pt(p.X, p.Y), _plates, _settings, _explode, Projection(), 6);
+        Selection? hit = Pick();
+        if (hit?.Wall == null || IsKeyboardFocused) return hit;
+        Focus(); // kann eine offene Eingabe links übernehmen und damit die Box ändern
+        return Pick();
+    }
+
     public void ClearSelection()
     {
         if (_selection.Count > 0) SetSelection(new List<Selection>());
@@ -217,9 +256,8 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
     /// <summary>Ein Klick ersetzt die Auswahl, mit Strg ergänzt er sie. Noch einmal auf dieselbe Stelle hebt sie auf.</summary>
     private void SelectAt(Point p)
     {
-        if (_plates.Count == 0 || ActualWidth < 40 || ActualHeight < 40) return;
         bool add = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-        Selection? hit = Picking.Select(new Pt(p.X, p.Y), _plates, _settings, _explode, Projection(), 6);
+        Selection? hit = PickAt(p);
         if (hit == null)
         {
             if (!add) ClearSelection();
@@ -249,8 +287,30 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
             group.Children.Add(mark);
             _marks.Add((group, mark));
         }
+        foreach (Selection item in selection) MarkWall(item);
         _overlay.InvalidateVisual();
         SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Färbt das Wandstück auf beiden Seiten und an der Oberkante ein.</summary>
+    private void MarkWall(Selection item)
+    {
+        var (part, group) = _groups.FirstOrDefault(g => g.Part.Name == item.Part);
+        if (item.Wall == null || part?.Divider?.Spans.FirstOrDefault(q => q.Cell == item.Wall.Cell) is not { } span) return;
+        double t = _settings.Thickness, from = Math.Max(0, span.From - t / 2), to = Math.Min(part.InnerWidth, span.To + t / 2);
+        const double gap = 0.08; // damit die Farbe nicht flackert
+        var mesh = new MeshGeometry3D();
+        foreach (Trapezoid r in Polygon.ToTrapezoids(part.AllLoops()))
+        {
+            double a = Math.Max(from, r.L0), b = Math.Min(to, r.R0); // Zwischenwände haben nur senkrechte und waagrechte Kanten
+            if (b - a < 1e-6) continue;
+            foreach (double n in new[] { -gap, t + gap }) Quad(mesh, At(part, a, r.Y0, n), At(part, b, r.Y0, n), At(part, b, r.Y1, n), At(part, a, r.Y1, n));
+            if (r.Y1 > part.InnerHeight - 1e-6)
+                Quad(mesh, At(part, a, r.Y1 + gap, 0), At(part, b, r.Y1 + gap, 0), At(part, b, r.Y1 + gap, t), At(part, a, r.Y1 + gap, t));
+        }
+        Model3D mark = Model(mesh, Solid(Color.FromRgb(0xF5, 0xB4, 0x2E)));
+        group.Children.Add(mark);
+        _marks.Add((group, mark));
     }
 
     /// <summary>Kanten und Rundungen als dicke Linie; bei mehreren Stellen dazu die Nummer aus dem Chat.</summary>
@@ -270,7 +330,7 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
             if (_selection.Count < 2) continue;
             Part? part = _plates.FirstOrDefault(p => p.Name == item.Part);
             if (part == null) continue;
-            Vec3 at = part.Origin + part.U * item.At.X + part.V * item.At.Y + part.N * ((item.Outside ? _settings.Thickness : 0) + _explode);
+            Vec3 at = part.Origin + part.U * item.At.X + part.V * item.At.Y + part.N * (item.Outside ? _settings.Thickness : 0) + part.Away * _explode;
             DimensionDrawing.Text(dc, ToPoint(view.ToScreen(at)), 0, TryFindResource("bw-ink") as Brush ?? Brushes.Black, background, (i + 1).ToString(), dpi);
         }
     }
@@ -430,7 +490,8 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
         base.OnMouseDown(e);
         if (IsMouseCaptured) return; // es wird schon gedreht
         if (e.ChangedButton is not (MouseButton.Right or MouseButton.Middle) && !(e.ChangedButton == MouseButton.Left && _space.IsDown)) return;
-        _last = e.GetPosition(this);
+        _last = _down = e.GetPosition(this);
+        _moved = false;
         _panButton = e.ChangedButton;
         _panning = CaptureMouse();
         if (_panning) Cursor = Cursors.SizeAll;
@@ -443,6 +504,7 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
         if (!_panning || e.ChangedButton != _panButton) return;
         ReleaseMouseCapture();
         e.Handled = true;
+        if (e.ChangedButton == MouseButton.Right && !_moved) RightClickAt(e.GetPosition(this));
     }
 
     // Kommt auch, wenn Windows das Ziehen abbricht, zum Beispiel beim Fensterwechsel
@@ -483,6 +545,9 @@ public sealed class Box3DView : Border, INavigationView, IZoomTarget
         Point now = e.GetPosition(this);
         if (_panning)
         {
+            // Ein leichtes Zittern beim Rechtsklick ist noch kein Verschieben
+            if (!_moved && (now - _down).Length < 4) return;
+            _moved = true;
             _hover = null;
             PanBy(now - _last);
             _last = now;

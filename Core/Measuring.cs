@@ -75,7 +75,7 @@ public static class Measuring
 
         void Try(Part part, Pt uv, double n, double range)
         {
-            Vec3 position = Space(part, uv, n), shown = position + part.N * explode;
+            Vec3 position = Space(part, uv, n), shown = position + part.Away * explode;
             double onScreen = (view.ToScreen(shown) - mouse).Length;
             if (onScreen > range || onScreen >= score || !IsVisible(shown, parts, thickness, explode, view)) return;
             (best, score) = (new MeasurePoint(position, shown), onScreen);
@@ -98,14 +98,14 @@ public static class Measuring
         foreach (List<Pt> loop in plate.AllLoops())
             for (int i = 0; i < loop.Count; i++)
                 Try(plate, Nearest(at, loop[i], loop[(i + 1) % loop.Count]), depth, edgeRange);
-        return best ?? new MeasurePoint(point, point + plate.N * explode);
+        return best ?? new MeasurePoint(point, point + plate.Away * explode);
     }
 
     /// <summary>Nur sichtbare Punkte zählen, nicht solche auf der Rückseite der Box.</summary>
     internal static bool IsVisible(Vec3 shown, IReadOnlyList<Part> parts, double thickness, double explode, Projector view)
     {
         var front = Pick(parts, thickness, explode, view, view.ToScreen(shown));
-        return front == null || view.Depth(front.Value.Point + front.Value.Part.N * explode) > view.Depth(shown) - 0.5;
+        return front == null || view.Depth(front.Value.Point + front.Value.Part.Away * explode) > view.Depth(shown) - 0.5;
     }
 
     /// <summary>Vorderster Punkt der Box unter der Maus.</summary>
@@ -116,7 +116,7 @@ public static class Measuring
         double nearest = double.MaxValue;
         foreach (Part part in parts)
         {
-            Vec3 o = origin - part.N * explode - part.Origin;
+            Vec3 o = origin - part.Away * explode - part.Origin;
             var p = new Pt(Vec3.Dot(o, part.U), Vec3.Dot(o, part.V));
             var d = new Pt(Vec3.Dot(direction, part.U), Vec3.Dot(direction, part.V));
             double pn = Vec3.Dot(o, part.N), dn = Vec3.Dot(direction, part.N);

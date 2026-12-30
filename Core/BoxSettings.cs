@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json.Serialization;
 
 namespace BullBox.Core;
@@ -12,6 +13,17 @@ public enum InnerCorner
     Corner,
     /// <summary>Kurzer Überschnitt, damit die Ecke trotz rundem Strahl frei wird.</summary>
     Overcut,
+}
+
+/// <summary>Bedeutung eines Maßes beim Schubladen-Organizer.</summary>
+public enum SizeMode
+{
+    /// <summary>Innenmaß, bleibt fest.</summary>
+    Inner,
+    /// <summary>Außenmaß, bleibt fest.</summary>
+    Outer,
+    /// <summary>Richtwert für die Summe der Fächer; die Wände kommen dazu, die Größe folgt den Fächern. Nicht für die Höhe.</summary>
+    Variable,
 }
 
 /// <summary>Alle Werte, aus denen eine Box berechnet wird. Vielfache beziehen sich auf die Materialstärke.</summary>
@@ -49,6 +61,43 @@ public sealed class BoxSettings
     [JsonIgnore] public double LeftMargin { get; set; } = 20;
     [JsonIgnore] public double RightMargin { get; set; } = 20;
 
+    // Nur für den Schubladen-Organizer: Aufteilung in Fächer, und wie jedes Maß gemeint ist. Outside gilt hier nicht
+    [JsonIgnore] public DrawerLayout Drawer { get; set; } = DrawerLayout.Equal(3, 2);
+    [JsonIgnore] public SizeMode WidthMode { get; set; } = SizeMode.Outer;
+    [JsonIgnore] public SizeMode DepthMode { get; set; } = SizeMode.Outer;
+    [JsonIgnore] public SizeMode HeightMode { get; set; } = SizeMode.Outer;
+
+    [JsonIgnore] public GridFrame DrawerFrame => new(
+        Width - (WidthMode == SizeMode.Outer ? 2 * Thickness : 0), Depth - (DepthMode == SizeMode.Outer ? 2 * Thickness : 0),
+        WidthMode == SizeMode.Variable, DepthMode == SizeMode.Variable, Thickness);
+
+    /// <summary>
+    /// Ändert, wie Breite oder Tiefe gemeint ist. Haben alle Fächer in dieser Richtung feste Maße, übernimmt ein fixes Maß die Größe,
+    /// die sie zusammen brauchen, sonst ginge die Rechnung nicht auf.
+    /// </summary>
+    public void SetSizeMode(GridAxis axis, SizeMode mode)
+    {
+        double inner = Drawer.Spans(axis, DrawerFrame)[^1].To;
+        bool adopt = mode != SizeMode.Variable && !Drawer.Sizes(axis).Contains(null);
+        double size = inner + (mode == SizeMode.Outer ? 2 * Thickness : 0);
+        if (axis == GridAxis.Columns)
+        {
+            WidthMode = mode;
+            if (adopt) Width = size;
+        }
+        else
+        {
+            DepthMode = mode;
+            if (adopt) Depth = size;
+        }
+    }
+
+    /// <summary>Ist das Maß quer zu dieser Platte außen gemessen? Davon hängt ab, wie weit die Box an einer offenen Seite reicht.</summary>
+    public bool IsOutside(string part) => Type != BoxType.Drawer ? Outside : SizeMode.Outer == part switch
+    {
+        "Links" or "Rechts" => WidthMode, "Vorne" or "Hinten" => DepthMode, _ => HeightMode,
+    };
+
     /// <summary>Öffnungen in den Platten. Die Liste wird immer als Ganzes ersetzt, nie verändert.</summary>
     [JsonIgnore] public IReadOnlyList<Cutout> Cutouts { get; set; } = Array.Empty<Cutout>();
 
@@ -67,9 +116,9 @@ public sealed class BoxSettings
     public double Play { get; set; }
     public double ExtraLength { get; set; }
 
-    [JsonIgnore] public double InnerWidth => Type == BoxType.Pegboard ? Pegboard.Size(Columns, LeftMargin, RightMargin) : Outside ? Width - 2 * Thickness : Width;
-    [JsonIgnore] public double InnerDepth => Type == BoxType.Pegboard ? 0 : Outside ? Depth - 2 * Thickness : Depth;
-    [JsonIgnore] public double InnerHeight => Type == BoxType.Pegboard ? Pegboard.Size(Rows, TopMargin, BottomMargin) : Outside ? Height - 2 * Thickness : Height;
+    [JsonIgnore] public double InnerWidth => Type == BoxType.Drawer ? Drawer.InnerSize(GridAxis.Columns, DrawerFrame) : Type == BoxType.Pegboard ? Pegboard.Size(Columns, LeftMargin, RightMargin) : Outside ? Width - 2 * Thickness : Width;
+    [JsonIgnore] public double InnerDepth => Type == BoxType.Drawer ? Drawer.InnerSize(GridAxis.Rows, DrawerFrame) : Type == BoxType.Pegboard ? 0 : Outside ? Depth - 2 * Thickness : Depth;
+    [JsonIgnore] public double InnerHeight => Type == BoxType.Pegboard ? Pegboard.Size(Rows, TopMargin, BottomMargin) : IsOutside("Oben") ? Height - 2 * Thickness : Height;
 
     /// <summary>Steigung der Schräge gegen die Waagrechte. Innen- und Außenkontur sind parallel, der Winkel ist also derselbe.</summary>
     [JsonIgnore] public double SlopeAngle => Math.Atan2(Height - FrontHeight, Depth - TopDepth);
@@ -95,11 +144,15 @@ public sealed class BoxSettings
     {
         BoxType.Slanted => Cutout.SlantedPartNames,
         BoxType.Pegboard => new[] { Pegboard.PartName },
+        BoxType.Drawer => DrawerBox.PartNames,
         _ => Cutout.PartNames,
     };
 
     /// <summary>Maße für Dateinamen und Listen.</summary>
-    public string SizeText(IFormatProvider culture, string times) => Type == BoxType.Pegboard
+    public string SizeText(IFormatProvider culture, string times) => Type == BoxType.Drawer
+        ? string.Format(culture, "{0:0.##}{3}{1:0.##}{3}{2:0.##}", RealSize(InnerWidth, "Links", "Rechts").Outer,
+            RealSize(InnerDepth, "Vorne", "Hinten").Outer, RealSize(InnerHeight, "Unten", "Oben").Outer, times)
+        : Type == BoxType.Pegboard
         ? string.Format(culture, "{0:0.##}{2}{1:0.##}", InnerWidth, InnerHeight, times)
         : string.Format(culture, "{0:0.##}{3}{1:0.##}{3}{2:0.##}", Width, Depth, Height, times);
 
@@ -116,6 +169,7 @@ public sealed class BoxSettings
         BoxSettings box = AsDefaults();
         box.Type = type;
         if (type == BoxType.Slanted) (box.Width, box.Depth, box.Height, box.SandFingers) = (120, 100, 100, true);
+        if (type == BoxType.Drawer) (box.Width, box.Depth, box.Height) = (300, 200, 50);
         if (type == BoxType.Pegboard)
         {
             // Das Zubehör passt nur bei 5 mm Stärke, und zwischen den Löchern ist kein Platz für eine Beschriftung
@@ -140,6 +194,7 @@ public sealed class BoxSettings
     /// <summary>Ist diese Seite offen, die Platte also ganz entfernt?</summary>
     public bool IsOpen(string part)
     {
+        if (Type == BoxType.Drawer && part == "Oben") return true;
         var (w, h) = PartSize(part);
         foreach (Cutout c in Cutouts)
             if (c.Part == part && c.RemovesPlate(w, h)) return true;
@@ -167,7 +222,7 @@ public sealed class BoxSettings
     private (double From, double To) RealRange(double inner, string low, string high, bool outer)
     {
         // Offene Seite: bei Außenmaßen reicht der Innenraum bis außen, bei Innenmaßen endet die Box am Innenmaß
-        double Reach(string side) => IsOpen(side) ? (Outside ? Thickness : 0) : outer ? Thickness : 0;
+        double Reach(string side) => IsOpen(side) ? (IsOutside(side) ? Thickness : 0) : outer ? Thickness : 0;
         return (-Reach(low), inner + Reach(high));
     }
 
@@ -180,6 +235,7 @@ public sealed class BoxSettings
         (result.Type, result.FrontHeight, result.TopDepth) = (empty.Type, empty.FrontHeight, empty.TopDepth);
         (result.Columns, result.Rows, result.CornerRadius, result.TopMargin) = (empty.Columns, empty.Rows, empty.CornerRadius, empty.TopMargin);
         (result.BottomMargin, result.LeftMargin, result.RightMargin) = (empty.BottomMargin, empty.LeftMargin, empty.RightMargin);
+        (result.Drawer, result.WidthMode, result.DepthMode, result.HeightMode) = (empty.Drawer, empty.WidthMode, empty.DepthMode, empty.HeightMode);
         result.SandFingers = empty.SandFingers;
         result.Cutouts = empty.Cutouts;
         return result;
@@ -196,9 +252,10 @@ public sealed class BoxSettings
 
         if (Thickness < 0.5 || Thickness > 50) return "Die Materialstärke muss zwischen 0,5 und 50 mm liegen.";
         if (Type == BoxType.Pegboard) return ValidatePegboard();
+        if (Type == BoxType.Drawer && Drawer.Validate(DrawerFrame) is { } layout) return layout;
         if (Math.Min(InnerWidth, Math.Min(InnerDepth, InnerHeight)) < 2 * Thickness)
             return "Die Innenmaße müssen mindestens doppelt so groß wie die Materialstärke sein.";
-        if (Math.Max(Width, Math.Max(Depth, Height)) > 5000) return "Mehr als 5000 mm sind nicht möglich.";
+        if (Math.Max(Math.Max(Width, InnerWidth), Math.Max(Math.Max(Depth, InnerDepth), Height)) > 5000) return "Mehr als 5000 mm sind nicht möglich.";
 
         if (Type == BoxType.Slanted)
         {

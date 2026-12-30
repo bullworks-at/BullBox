@@ -117,7 +117,8 @@ public partial class PresetsView : UserControl
         BoxSettings old = Target;
         Target = new BoxSettings { Type = old.Type, FrontHeight = old.FrontHeight, TopDepth = old.TopDepth, SandFingers = old.SandFingers,
             Columns = old.Columns, Rows = old.Rows, CornerRadius = old.CornerRadius, TopMargin = old.TopMargin,
-            BottomMargin = old.BottomMargin, LeftMargin = old.LeftMargin, RightMargin = old.RightMargin, Width = old.Width, Depth = old.Depth, Height = old.Height, Outside = old.Outside, Cutouts = old.Cutouts };
+            BottomMargin = old.BottomMargin, LeftMargin = old.LeftMargin, RightMargin = old.RightMargin, Width = old.Width, Depth = old.Depth, Height = old.Height, Outside = old.Outside,
+            Drawer = old.Drawer, WidthMode = old.WidthMode, DepthMode = old.DepthMode, HeightMode = old.HeightMode, Cutouts = old.Cutouts };
         if (Target.Type == BoxType.Pegboard) (Target.Thickness, Target.Labels) = (Pegboard.OriginalThickness, false);
         _settings.ClaudeModel = ClaudeModelBox.Text.Trim();
         LoadValues();

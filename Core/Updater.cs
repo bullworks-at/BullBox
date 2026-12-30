@@ -22,10 +22,14 @@ public sealed class UpdateState
     public string? SetupUrl { get; set; }
     public string? Sha256 { get; set; }
 
-    /// <summary>Neuere Version samt Setup, sonst null.</summary>
+    /// <summary>Einzelne BullBox.exe, für ein BullBox ohne Setup.</summary>
+    public string? ExeUrl { get; set; }
+    public string? ExeSha256 { get; set; }
+
+    /// <summary>Neuere Version samt passender Datei, sonst null.</summary>
     [JsonIgnore]
     public string? Newer =>
-        Latest != null && SetupUrl != null && Updater.Compare(Latest, Updater.CurrentVersion) > 0 ? Latest : null;
+        Latest != null && Updater.File(this).Url != null && Updater.Compare(Latest, Updater.CurrentVersion) > 0 ? Latest : null;
 }
 
 public sealed class UpdateException : Exception
@@ -33,21 +37,28 @@ public sealed class UpdateException : Exception
     public UpdateException(string message) : base(message) { }
 }
 
-/// <summary>Sucht auf GitHub nach einer neueren Version und lädt deren BullBox-Setup.exe.</summary>
+/// <summary>
+/// Sucht auf GitHub nach einer neueren Version und lädt sie. Installiertes BullBox aktualisiert das Setup, eine einzelne EXE ersetzt
+/// sich selbst in ihrem Ordner. Wie bei BullDeck wird beim Start höchstens einmal pro Woche geprüft, sofort per Rechtsklick auf den Knopf.
+/// </summary>
 public static class Updater
 {
     public const string RepoUrl = "https://github.com/bullworks-at/BullBox";
     private const string ApiUrl = "https://api.github.com/repos/bullworks-at/BullBox/releases/latest";
-    private const string SetupName = "BullBox-Setup.exe";
+    private const string SetupName = "BullBox-Setup.exe", ExeName = "BullBox.exe", OldSuffix = ".alt";
     private static readonly TimeSpan Interval = TimeSpan.FromDays(7);
 
     public static string CurrentVersion { get; } = Clean(
         typeof(Updater).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0");
 
-    /// <summary>Mit dem Setup installiert? Eine einzeln heruntergeladene EXE kann sich nicht selbst aktualisieren.</summary>
-    public static bool IsInstalled => File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+    /// <summary>Mit dem Setup installiert?</summary>
+    public static bool IsInstalled => System.IO.File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
 
-    public static bool IsDue(UpdateState state) =>
+    /// <summary>Die für dieses BullBox passende Datei des Release.</summary>
+    internal static (string? Url, string? Sha256, string Name) File(UpdateState state) => IsInstalled
+        ? (state.SetupUrl, state.Sha256, SetupName) : (state.ExeUrl, state.ExeSha256, ExeName);
+
+    public static bool IsDue(UpdateState state) => File(state).Url == null ||
         state.Checked is not { } last || last > DateTime.Now || DateTime.Now - last >= Interval;
 
     /// <summary>Fragt den neuesten Release ab. Liefert eine Meldung, wenn das nicht geklappt hat, sonst null.</summary>
@@ -69,27 +80,32 @@ public static class Updater
         }
     }
 
-    /// <summary>Übernimmt Version, Setup-Adresse und Prüfsumme aus der Antwort von GitHub.</summary>
+    /// <summary>Übernimmt Version, Adressen und Prüfsummen aus der Antwort von GitHub.</summary>
     public static void Read(UpdateState state, string json)
     {
         JsonNode? release = JsonNode.Parse(json);
-        JsonNode? setup = (release?["assets"] as JsonArray)?.FirstOrDefault(a => (string?)a?["name"] == SetupName);
-        string? digest = (string?)setup?["digest"];
+        (string? Url, string? Sha256) Asset(string name)
+        {
+            JsonNode? asset = (release?["assets"] as JsonArray)?.FirstOrDefault(a => (string?)a?["name"] == name);
+            string? digest = (string?)asset?["digest"];
+            return ((string?)asset?["browser_download_url"], digest?.StartsWith("sha256:", StringComparison.Ordinal) == true ? digest[7..] : null);
+        }
         state.Latest = Clean((string?)release?["tag_name"] ?? "");
-        state.SetupUrl = (string?)setup?["browser_download_url"];
-        state.Sha256 = digest?.StartsWith("sha256:", StringComparison.Ordinal) == true ? digest[7..] : null;
-        // Fehlt das Setup noch (GitHub baut es erst nach dem Veröffentlichen), beim nächsten Start wieder nachsehen
-        state.Checked = setup != null ? DateTime.Now : null;
+        (state.SetupUrl, state.Sha256) = Asset(SetupName);
+        (state.ExeUrl, state.ExeSha256) = Asset(ExeName);
+        // Fehlt die Datei noch (GitHub baut sie erst nach dem Veröffentlichen), beim nächsten Start wieder nachsehen, siehe IsDue
+        state.Checked = DateTime.Now;
     }
 
-    /// <summary>Lädt das Setup in den temporären Ordner und liefert dessen Pfad. Fortschritt in Prozent.</summary>
+    /// <summary>Lädt Setup oder EXE in den temporären Ordner und liefert dessen Pfad. Fortschritt in Prozent.</summary>
     public static async Task<string> DownloadAsync(UpdateState state, IProgress<double> progress, CancellationToken cancel)
     {
-        string url = state.SetupUrl ?? throw new UpdateException("Es gibt keine neuere Version.");
+        var (address, sha256, name) = File(state);
+        string url = address ?? throw new UpdateException("Es gibt keine neuere Version.");
         if (!url.StartsWith(RepoUrl + "/releases/download/", StringComparison.OrdinalIgnoreCase))
             throw new UpdateException("Unerwartete Download-Adresse: " + url);
 
-        string file = Path.Combine(Path.GetTempPath(), "BullBox-Update", SetupName);
+        string file = Path.Combine(Path.GetTempPath(), "BullBox-Update", name);
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -99,7 +115,7 @@ public static class Updater
             long total = response.Content.Headers.ContentLength ?? 0, done = 0;
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             await using (Stream source = await response.Content.ReadAsStreamAsync(cancel))
-            await using (FileStream target = File.Create(file))
+            await using (FileStream target = System.IO.File.Create(file))
             {
                 var buffer = new byte[81920];
                 int count;
@@ -112,7 +128,7 @@ public static class Updater
                 }
             }
             if (total > 0 && done != total) throw new UpdateException("Der Download ist unvollständig. Bitte noch einmal versuchen.");
-            if (state.Sha256 != null && !Convert.ToHexString(hash.GetHashAndReset()).Equals(state.Sha256, StringComparison.OrdinalIgnoreCase))
+            if (sha256 != null && !Convert.ToHexString(hash.GetHashAndReset()).Equals(sha256, StringComparison.OrdinalIgnoreCase))
                 throw new UpdateException("Die Prüfsumme des Downloads stimmt nicht. Bitte noch einmal versuchen.");
             return file;
         }
@@ -127,6 +143,46 @@ public static class Updater
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new UpdateException("Das Update konnte nicht geladen werden: " + e.Message);
+        }
+    }
+
+    /// <summary>
+    /// Ersetzt eine laufende EXE. Windows lässt sie umbenennen, aber nicht überschreiben; die bisherige bleibt als „.alt“ liegen, bis
+    /// die neue Version sie beim Start löscht. Geht etwas schief, bleibt alles, wie es war.
+    /// </summary>
+    public static void Replace(string exe, string update)
+    {
+        string old = exe + OldSuffix;
+        try
+        {
+            System.IO.File.Delete(old);
+            System.IO.File.Move(exe, old);
+            try
+            {
+                System.IO.File.Copy(update, exe);
+            }
+            catch
+            {
+                System.IO.File.Move(old, exe, overwrite: true);
+                throw;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new UpdateException("BullBox konnte nicht ersetzt werden: " + e.Message);
+        }
+    }
+
+    /// <summary>Räumt nach einem Update die alte EXE weg. Läuft sie gerade noch, klappt es beim nächsten Start.</summary>
+    public static void DeleteOld()
+    {
+        try
+        {
+            if (Environment.ProcessPath is { } exe) System.IO.File.Delete(exe + OldSuffix);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // stört nicht
         }
     }
 

@@ -82,18 +82,38 @@
                         <TextBlock DockPanel.Dock="Right" Text="mm" VerticalAlignment="Bottom" Margin="0,0,0,8" />
                         <UniformGrid x:Name="SlopeFields" Rows="1" />
                     </DockPanel>
+                    <StackPanel x:Name="DrawerPanel" Margin="0,0,0,16">
+                        <UniformGrid x:Name="DrawerFields" Rows="1" Margin="0,0,0,12" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <TextBlock Text="Spaltenbreiten von links" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" />
+                            <views:InfoIcon Title="Maße der Fächer" Margin="4,0,0,0"
+                                            Text="Lichte Weiten in mm ohne Wände, getrennt durch Strichpunkte. Ein Stern steht für ein freies Maß.&#10;&#10;Beispiele:&#10;50; * – ein Bereich mit 50 mm, der Rest bleibt ein Fach&#10;4x60; * – vier Spalten mit 60 mm und der Rest&#10;*; *; * – drei gleich breite Spalten&#10;&#10;Übernommen wird mit Enter oder beim Verlassen des Feldes." />
+                        </StackPanel>
+                        <TextBox x:Name="ColumnSizes" Margin="0,0,0,8" LostKeyboardFocus="OnSizesLeft" KeyDown="OnSizesKey"
+                                 AutomationProperties.Name="Spaltenbreiten von links" />
+                        <TextBlock Text="Reihentiefen von hinten" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                        <TextBox x:Name="RowSizes" Margin="0,0,0,8" LostKeyboardFocus="OnSizesLeft" KeyDown="OnSizesKey"
+                                 AutomationProperties.Name="Reihentiefen von hinten" />
+                        <TextBlock x:Name="SizesError" TextWrapping="Wrap" Foreground="{DynamicResource bw-danger}" Margin="0,0,0,8" Visibility="Collapsed" />
+                    </StackPanel>
                     <StackPanel x:Name="SandPanel" Orientation="Horizontal" Margin="0,0,0,12">
                         <CheckBox x:Name="SandBox" Content="Zinken zum Abschleifen" VerticalAlignment="Center" Click="OnSand" />
                         <views:InfoIcon Title="Zinken zum Abschleifen" Margin="4,0,0,0"
                                         Text="Ein: Alle Zinken sind 0,3 mm länger und stehen außen etwas über. Nach dem Kleben schleifst du sie bündig, dabei verschwinden auch die Brandspuren. Die angezeigten Maße gelten für die fertig geschliffene Box.&#10;&#10;Aus: Die Zinken schließen gleich bündig ab.&#10;&#10;Bei der Kiste mit Schräge sind die Zinken an den beiden Knickkanten zum Abschleifen noch länger, damit außen kein Spalt bleibt. Ausgeschaltet bleibt dort ein schmaler keilförmiger Spalt, weil der Laser nur senkrecht schneidet." />
                     </StackPanel>
-                    <CheckBox x:Name="OutsideBox" Content="Maße sind Außenmaße" Margin="0,0,0,12" Click="OnOutside" />
+                    <!-- Beim Schubladen-Organizer wandern die Maße in den Detailbereich, siehe PlacePanels -->
+                    <ContentControl x:Name="LeftSizes" Focusable="False">
+                        <StackPanel x:Name="SizesInfo">
+                            <CheckBox x:Name="OutsideBox" Content="Maße sind Außenmaße" Margin="0,0,0,12" Click="OnOutside" />
+                            <TextBlock x:Name="InfoText" TextWrapping="Wrap" Foreground="{DynamicResource bw-muted}" Margin="0,0,0,12" />
+                            <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="{DynamicResource bw-danger}" Margin="0,0,0,12" />
+                        </StackPanel>
+                    </ContentControl>
+                    <ContentControl x:Name="PanelDetails" Margin="0,0,0,12" Focusable="False" Visibility="Collapsed" />
                     <StackPanel x:Name="CutoutPanel" Margin="0,0,0,12">
                         <TextBlock Text="Ausschnitte" FontWeight="SemiBold" Margin="0,0,0,4" />
                         <StackPanel x:Name="CutoutList" />
                     </StackPanel>
-                    <TextBlock x:Name="InfoText" TextWrapping="Wrap" Foreground="{DynamicResource bw-muted}" Margin="0,0,0,12" />
-                    <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="{DynamicResource bw-danger}" Margin="0,0,0,12" />
                     <CheckBox x:Name="DimensionBox" Content="Bemaßung anzeigen" Margin="0,0,0,8" Click="OnDimensions" />
                     <ComboBox x:Name="DimensionKind" HorizontalAlignment="Stretch" Margin="0,0,0,12" SelectionChanged="OnDimensionKind"
                               AutomationProperties.Name="Welche Maße anzeigen">
@@ -123,6 +143,7 @@
                 </DockPanel>
             </Grid>
         <Canvas>
+            <ContentControl x:Name="FloatingDetails" Focusable="False" Visibility="Collapsed" />
             <ContentControl x:Name="FloatingChat" Focusable="False" />
         </Canvas>
         </Grid>
@@ -131,7 +152,7 @@
                       ResizeBehavior="CurrentAndNext" ResizeDirection="Columns" Cursor="SizeWE" Focusable="False"
                       ToolTip="Ziehen ändert die Breite" DragCompleted="OnPanelResized" />
 
-        <!-- Vorschau beim Ziehen des Chats, liegt über allem und fängt keine Maus -->
+        <!-- Vorschau beim Ziehen von Chat und Detailbereich, liegt über allem und fängt keine Maus -->
         <Canvas x:Name="DragLayer" Grid.ColumnSpan="2" IsHitTestVisible="False">
             <Border x:Name="Ghost" Visibility="Collapsed" CornerRadius="{DynamicResource bw-radius-large}" BorderThickness="2" BorderBrush="{DynamicResource bw-accent}" Background="{DynamicResource bw-accent-soft}" />
         </Canvas>

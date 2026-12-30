@@ -105,6 +105,9 @@ public sealed class NumberField : StackPanel
         };
     }
 
+    /// <summary>Setzt eine Auswahl zwischen Beschriftung und Eingabefeld; nur für die schmalen Felder ohne Einheit.</summary>
+    public void InsertChoice(UIElement choice) => Children.Insert(1, choice);
+
     public void Refresh()
     {
         _loading = true;

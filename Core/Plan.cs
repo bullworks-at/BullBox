@@ -37,7 +37,7 @@ public sealed class Plan
         var plan = new Plan { Gap = gap, Title = s.Type.Title() };
         double y = gap;
         y = plan.AddRow(parts.Take(4), y, s);
-        if (parts.Count > 4) y = plan.AddRow(parts.Skip(4), y, s);
+        foreach (List<Part> row in Rows(parts.Skip(4), Math.Max(plan.Width, 300), gap)) y = plan.AddRow(row, y, s);
 
         if (s.Reference > 0)
         {
@@ -59,6 +59,26 @@ public sealed class Plan
         }
         plan.Height = y;
         return plan;
+    }
+
+    /// <summary>Verteilt Platten der Reihe nach auf Zeilen, die nicht breiter als limit werden.</summary>
+    private static IEnumerable<List<Part>> Rows(IEnumerable<Part> parts, double limit, double gap)
+    {
+        var row = new List<Part>();
+        double x = gap;
+        foreach (Part part in parts.Where(p => p.Loops.Count > 0))
+        {
+            List<double> xs = part.Loops.SelectMany(l => l).Select(p => p.X).ToList();
+            double width = xs.Max() - xs.Min() + gap + 1; // 1 mm für den Abbrand
+            if (row.Count > 0 && x + width > limit)
+            {
+                yield return row;
+                (row, x) = (new List<Part>(), gap);
+            }
+            row.Add(part);
+            x += width;
+        }
+        if (row.Count > 0) yield return row;
     }
 
     private double AddRow(IEnumerable<Part> parts, double top, BoxSettings s)

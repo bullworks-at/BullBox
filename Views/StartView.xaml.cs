@@ -16,20 +16,28 @@ public partial class StartView : UserControl
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-AT");
     private readonly AppSettings _settings;
     private readonly DesignSession _design;
-    private readonly InstallUpdate? _install;
+    private readonly InstallUpdate _install;
 
     public event Action<BoxType>? BoxSelected;
     public event Action? PresetsRequested;
     public event Action? OpenRequested;
     public event Action<string>? RecentSelected;
 
-    /// <param name="install">Installiert Updates; ohne führt der Knopf zur Release-Seite auf GitHub.</param>
-    public StartView(AppSettings settings, DesignSession design, InstallUpdate? install)
+    /// <summary>Jetzt gleich nach einer neuen Version sehen.</summary>
+    public event Action? UpdateCheckRequested;
+
+    /// <param name="install">Lädt und installiert eine neue Version.</param>
+    public StartView(AppSettings settings, DesignSession design, InstallUpdate install)
     {
         _settings = settings;
         _design = design;
         _install = install;
         InitializeComponent();
+        // Wie bei BullDeck: Rechtsklick auf Versionsnummer oder Knopf prüft sofort
+        var check = new MenuItem { Header = "Auf Updates prüfen" };
+        check.Click += (_, _) => UpdateCheckRequested?.Invoke();
+        Version.ContextMenu = new ContextMenu();
+        Version.ContextMenu.Items.Add(check);
         ShowUpdate(null);
     }
 
@@ -61,7 +69,7 @@ public partial class StartView : UserControl
         {
             BoxSettings s = DesignFile.Read(path);
             details = string.Format(German, "{0} mm{1}, Material {2:0.##} mm", s.SizeText(German, " × "),
-                s.Type == BoxType.Pegboard ? "" : s.Outside ? " außen" : " innen", s.Thickness);
+                s.Type == BoxType.Pegboard ? "" : s.Outside || s.Type == BoxType.Drawer ? " außen" : " innen", s.Thickness);
             ShowPicture(picture, path, s);
             details = s.Type.Title() + "   ·   " + details + "   ·   " + File.GetLastWriteTime(path).ToString("dd.MM.yyyy HH:mm", German);
         }
@@ -117,6 +125,7 @@ public partial class StartView : UserControl
     private void OnClosedBox(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Closed);
     private void OnSlantedBox(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Slanted);
     private void OnPegboard(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Pegboard);
+    private void OnDrawer(object sender, RoutedEventArgs e) => BoxSelected?.Invoke(BoxType.Drawer);
     private void OnPresets(object sender, RoutedEventArgs e) => PresetsRequested?.Invoke();
     private void OnOpen(object sender, RoutedEventArgs e) => OpenRequested?.Invoke();
 }

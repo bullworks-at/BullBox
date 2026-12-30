@@ -23,6 +23,10 @@ public sealed class AppSettings
     public AppTheme Theme { get; set; } = AppTheme.System;
     public double PanelWidth { get; set; } = 370;
     public ChatLayout Chat { get; set; } = new();
+    public ChatLayout Details { get; set; } = DefaultDetails();
+
+    public static ChatLayout DefaultDetails() => new() { Place = ChatPlace.Bottom, DockedHeight = 270 };
+
     public bool ShowDimensions { get; set; }
     public DimensionMode Dimensions { get; set; } = DimensionMode.Both;
     public UpdateState Update { get; set; } = new();
@@ -52,6 +56,7 @@ public static class SettingsStore
                     if (loaded.Defaults.Validate() != null) loaded.Defaults = new BoxSettings();
                     loaded.Box = loaded.Defaults.Clone();
                     if (loaded.Chat?.IsValid() != true) loaded.Chat = new ChatLayout();
+                    if (loaded.Details?.IsValid() != true) loaded.Details = AppSettings.DefaultDetails();
                     if (!(loaded.PanelWidth >= 370 && loaded.PanelWidth <= 480)) loaded.PanelWidth = 370;
                     loaded.Recent ??= new List<string>();
                     loaded.ClaudeModel ??= "";

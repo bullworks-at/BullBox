@@ -21,10 +21,13 @@ Boxentypen:
   Material 5 mm. Diese Maße stammen aus Nachmessungen der 3D-Druck-Gemeinschaft, nicht von IKEA. IKEA und SKÅDIS sind Marken ihrer Inhaber,
   BullBox steht in keiner Verbindung zu IKEA.
 
+- **Schubladen-Organizer:** oben offene Kiste aus Vorne, Hinten, Links, Rechts und Unten mit Zwischenwänden in Spalten und Reihen, siehe
+  [Schubladen-Organizer](#schubladen-organizer).
+
 Für BullBox habe ich mich von [boxes.hackerspace-bamberg.de](https://boxes.hackerspace-bamberg.de/) inspirieren lassen.
 Der Programmcode ist eigenständig geschrieben.
 
-„Zinken zum Abschleifen“ gibt es bei beiden Kisten: Alle Zinken werden 0,3 mm länger und nach dem Kleben bündig geschliffen.
+„Zinken zum Abschleifen“ gibt es bei allen Kisten: Alle Zinken werden 0,3 mm länger und nach dem Kleben bündig geschliffen.
 
 Neben dem Titel links oben zeigt ein Knopf die Materialdicke, ein Klick darauf öffnet die Voreinstellungen.
 
@@ -34,15 +37,17 @@ Voraussetzung ist Windows 10 oder 11 (64 Bit). Das Setup installiert BullBox nac
 Startmenü und auf Wunsch eine Desktop-Verknüpfung an. Fehlt die .NET 10 Desktop Runtime, lädt es sie einmalig in den
 Unterordner `dotnet` des Programmordners, nur für BullBox.
 
-**Aktualisieren:** Auf der Startseite stehen oben rechts die Versionsnummer und ein Knopf. Gibt es eine neue Version, hat er einen Punkt:
-Ein Klick lädt das neue Setup, installiert es und startet BullBox neu. Sonst öffnet er dieses Projekt auf GitHub. Das Setup
+**Aktualisieren:** BullBox sieht beim Start nach, höchstens einmal pro Woche. Auf der Startseite stehen oben rechts die Versionsnummer und ein Knopf. Gibt es eine neue Version, hat er einen Punkt:
+Ein Klick zeigt beide Versionen, „Aktualisieren“ lädt die neue, installiert sie und startet BullBox neu. Sonst öffnet er dieses Projekt auf GitHub.
+Sofort prüfen: Rechtsklick auf den Knopf → „Auf Updates prüfen“. Das Setup
 noch einmal auszuführen geht auch. Voreinstellungen und Entwürfe bleiben erhalten.
 
 **Deinstallieren:** *Einstellungen → Apps → Installierte Apps → BullBox*. Gespeicherte Entwürfe bleiben immer erhalten, die
 Voreinstellungen nur, wenn du die Rückfrage mit „Nein“ beantwortest.
 
 **Ohne Setup:** An jedem [Release](https://github.com/bullworks-at/BullBox/releases) hängt auch die einzelne `BullBox.exe`. Sie braucht die
-installierte [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0), der Knopf führt dort nur zur Download-Seite.
+installierte [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Auch sie aktualisiert
+sich über den Knopf: Sie ersetzt sich in ihrem Ordner selbst und startet neu.
 
 ### Hinweis zu Windows SmartScreen
 
@@ -61,7 +66,7 @@ Nötig ist das .NET 10 SDK.
 | Ansicht | Maus |
 |---|---|
 | 2D-Plan | Mausrad zoomt, Ziehen verschiebt, Doppelklick passt ein |
-| 3D-Ansicht | Klick wählt eine Fläche, Kante oder Rundung für den Chat aus, Ziehen dreht, Ziehen mit der rechten Taste verschiebt, Mausrad zoomt, Doppelklick setzt zurück |
+| 3D-Ansicht | Klick wählt eine Fläche, Kante oder Rundung für den Chat aus, Ziehen dreht, Ziehen mit der rechten Taste verschiebt, Entf oder Rechtsklick entfernt eine markierte Zwischenwand, Mausrad zoomt, Doppelklick setzt zurück |
 | Beide Ansichten | Mittlere Maustaste oder Leertaste + Ziehen verschiebt |
 | Fußzeile | Zoom für die sichtbare Ansicht: „Ganzer Bildschirm“, „Seitenbreite“ (Strg+0), „100 %“ (Strg+1), Strg+Plus und Strg+Minus, Regler und Prozentfeld. Bei 100 % ist 1 mm etwa 1 mm am Bildschirm. Links stehen Meldungen, zum Beispiel wohin gespeichert wurde. |
 
@@ -78,6 +83,32 @@ Schrift grau und als Kontur (Gruppe „Beschriftung“).
 
 „Als STEP speichern“ schreibt das zusammengebaute 3D-Modell für Fusion 360 und andere CAD-Programme. Jede Platte ist
 ein eigener Körper, Rundungen sind echte Zylinderflächen. Es gilt das Teilemaß in mm ohne Abbrand und Beschriftung.
+
+## Schubladen-Organizer
+
+Spalten zählen von links, Reihen von hinten. Alle Fachmaße sind lichte Weiten ohne Wände.
+
+Über Breite, Tiefe und Höhe steht jeweils, wie das Maß gemeint ist:
+
+- **fix innen** und **fix außen:** Das Innen- oder Außenmaß bleibt. Fächer mit freiem Maß (`*`) teilen sich den Platz, der nach Abzug der Wände bleibt.
+- **variabel** (nur Breite und Tiefe): Das Maß gilt für die Fächer zusammen. Die Wände kommen dazu, die Größe folgt also den Fächern.
+
+Die Maße stehen als Liste in den Feldern, zum Beispiel `50; *` oder `4x60; *`. In der Draufsicht im Detailbereich entfernt ein Klick ein Wandstück
+oder setzt es wieder ein. In der 3D-Ansicht markiert ein Klick dasselbe Wandstück (mit Strg mehrere), Entf oder ein Rechtsklick darauf entfernt es. Im Chat geht dasselbe in Worten:
+
+- „Erstelle einen Bereich von links weg, 50 mm über die ganze Länge.“
+- „Erstelle von hinten weg 50 mm einen Steg, der nur in der ersten und zweiten Spalte ist.“
+- „Erstelle von links weg 4 Spalten mit der Breite von 60 mm und 5 Reihen mit 40 mm.“
+- „Entferne in der 3. Reihe die Wand zwischen der 2. und 3. Spalte.“
+
+Der **Detailbereich** im Hauptbereich zeigt Draufsicht und Maße. Er lässt sich wie der Chat an der Titelzeile verschieben und an jeden Rand oder
+links andocken, das Menü „…“ bietet dieselben Plätze. Ist er breiter als hoch, stehen Draufsicht und Maße nebeneinander, sonst untereinander.
+
+Die Zwischenwände stecken mit Zinken im Boden und in den Außenwänden, die Schlitze dafür rechnet BullBox nach jeder Änderung neu. Endet eine
+Zwischenwand an einer anderen, steckt sie auch dort mit Zinken. An Kreuzungen sind beide zur Hälfte geschlitzt: die Längswand oben, die
+Querwand unten. Beim Zusammenbauen zuerst die endenden Wände seitlich einstecken, dann die Querwände von oben auf die Längswände setzen,
+danach Boden und Außenwände anbringen. BullBox prüft, ob sich die Zwischenwände so zusammenstecken lassen. Würden sie sich gegenseitig
+sperren, werden die betroffenen Verbindungen halb geschlitzt statt gezinkt.
 
 ## Entwürfe speichern
 
@@ -106,7 +137,8 @@ er den ganzen Rand. Das Menü „…“ bietet dieselben Plätze. Die Breite des
 helles oder dunkles Aussehen in den Voreinstellungen.
 
 Im Chat lassen sich alle Maße und Zinkenwerte ändern und Ausschnitte in die Platten setzen: rechteckige Öffnungen
-(auch mit runden Ecken, zum Beispiel Langlöcher) und runde Löcher. Reicht eine Öffnung bis an den Rand, werden die Zinken der
+(auch mit runden Ecken, zum Beispiel Langlöcher) und runde Löcher. Läuft eine Öffnung aus der Platte heraus,
+lassen sich auch die beiden Außenecken am Plattenrand einzeln abrunden: Ecke anklicken und zum Beispiel „mit 5 mm abrunden“ schreiben. Reicht eine Öffnung bis an den Rand, werden die Zinken der
 Nachbarplatten dort aufgefüllt oder abgeschnitten; BullBox fragt im Chat nach, voreingestellt ist Auffüllen.
 Seiten können auch ganz offen sein („oben offen“): Bei Außenmaßen werden die Zinkenausschnitte der Nachbarplatten
 aufgefüllt, das Außenmaß bleibt. Bei Innenmaßen entfallen die Zinken, die Wände enden genau am Innenmaß.
@@ -119,7 +151,7 @@ fertigen Text.
 
 Im Chat gehen deine Nachricht, der bisherige Chat, die Werte der Box und die angeklickten Stellen an Claude, aber erst, wenn du sie absendest.
 
-BullBox fragt beim Start höchstens einmal pro Woche bei GitHub nach der neuesten Version. Übertragen werden dabei nur die
+BullBox fragt beim Start höchstens einmal pro Woche oder nach „Auf Updates prüfen“ bei GitHub nach der neuesten Version. Übertragen werden dabei nur die
 üblichen Verbindungsdaten und die installierte Versionsnummer. Geladen und installiert wird ein Update erst nach deinem Klick.
 
 Sonst überträgt BullBox nichts.

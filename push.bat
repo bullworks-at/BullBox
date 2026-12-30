@@ -30,7 +30,7 @@ rem  Beschreibung für den nächsten Upload. Claude hält diesen Text bei jeder
 rem  Änderung aktuell. Ist er leer, fragt push.bat nach.
 rem  Bitte ohne Klammern, Ausrufezeichen, Und-Zeichen, spitze Klammern und Umlaute.
 rem ---------------------------------------------------------------
-set "BESCHREIBUNG=Kanten und Rundungen und ganze Platten in der 3D-Ansicht anklicken und im Chat darauf verweisen, Fusszeile mit Zoom, alles aus der gemeinsamen Designvorlage"
+set "BESCHREIBUNG=Neue Vorlage Schubladen-Organizer mit Spalten, Reihen und frei entfernbaren Zwischenwaenden, andockbarer Detailbereich, Update-Funktion wie bei BullDeck"
 
 cd /d "%~dp0"
 set "PUSH_SELF=%~f0"

@@ -30,7 +30,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => _navigation.Dispose();
         InitializeComponent();
         _design = new DesignSession(_settings);
-        _start = new StartView(_settings, _design, Updater.IsInstalled ? new InstallUpdate(DownloadAndInstall) : null);
+        _start = new StartView(_settings, _design, DownloadAndInstall);
         _editor = new EditorView(_settings, _design);
 
         _start.BoxSelected += type =>
@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         };
         _start.RecentSelected += Open;
         _start.OpenRequested += AskAndOpen;
+        _start.UpdateCheckRequested += async () => await CheckForUpdate(report: true);
         _start.PresetsRequested += () => ShowPresets(forDesign: false);
         _editor.BackRequested += () =>
         {
@@ -62,35 +63,51 @@ public partial class MainWindow : Window
         Loaded += (_, _) => _navigation.Connect();
         Loaded += async (_, _) =>
         {
-            if (!Updater.IsDue(_settings.Update)) return;
-            string? error = await Updater.CheckAsync(_settings.Update);
-            _start.ShowUpdate(error);
+            Updater.DeleteOld();
+            if (Updater.IsDue(_settings.Update)) await CheckForUpdate(report: false);
         };
         ShowStart();
+    }
+
+    /// <param name="report">Auch melden, wenn es nichts Neues gibt; bei der Prüfung von Hand.</param>
+    private async Task CheckForUpdate(bool report)
+    {
+        if (report) Footer.Status("Suche nach Updates …");
+        string? error = await Updater.CheckAsync(_settings.Update);
+        _start.ShowUpdate(error);
+        SettingsStore.Save(_settings);
+        if (error != null) Footer.Status("Update-Prüfung: " + error, error: true);
+        else if (_settings.Update.Newer is { } newer) Footer.Status($"Neue Version {newer} verfügbar");
+        else if (report) Footer.Status($"BullBox {Updater.CurrentVersion} ist aktuell");
     }
 
     /// <summary>Für den Update-Dialog der Designvorlage; liefert den Text, der danach dort steht.</summary>
     private async Task<string> DownloadAndInstall(IProgress<double> progress, CancellationToken cancel)
     {
-        string setup = await Updater.DownloadAsync(_settings.Update, progress, cancel);
+        string file = await Updater.DownloadAsync(_settings.Update, progress, cancel);
         cancel.ThrowIfCancellationRequested();
-        return RunSetup(setup) ? "Das Setup wird gestartet, BullBox schließt sich …" : "Das Update wurde nicht installiert.";
+        if (!ConfirmLeave()) return "Das Update wurde nicht installiert.";
+        if (Updater.IsInstalled) StartFile(file, "/SILENT /NORESTART"); // wartet, bis BullBox zu ist, und startet die neue Version
+        else
+        {
+            string exe = Environment.ProcessPath ?? throw new UpdateException("Der Ort von BullBox.exe ist unbekannt.");
+            Updater.Replace(exe, file);
+            Closed += (_, _) => StartFile(exe, ""); // erst dann sind die Einstellungen gespeichert
+        }
+        Close();
+        return "BullBox wird neu gestartet …";
     }
 
-    /// <summary>Startet das geladene Setup und beendet BullBox. Das Setup wartet darauf und startet danach die neue Version.</summary>
-    private bool RunSetup(string setup)
+    private static void StartFile(string file, string arguments)
     {
-        if (!ConfirmLeave()) return false;
         try
         {
-            Process.Start(new ProcessStartInfo(setup, "/SILENT /NORESTART") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = true });
         }
         catch (Win32Exception e)
         {
-            throw new UpdateException("Das Setup ließ sich nicht starten: " + e.Message);
+            throw new UpdateException($"{Path.GetFileName(file)} ließ sich nicht starten: {e.Message}");
         }
-        Close();
-        return true;
     }
 
     /// <summary>3D-Maus und Fußzeile bedienen immer die sichtbare Ansicht. Auf den anderen Seiten ist der Zoom gesperrt.</summary>

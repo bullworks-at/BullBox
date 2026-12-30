@@ -123,6 +123,23 @@ public static class Polygon
         return result;
     }
 
+    /// <summary>Rasterzellen, deren Mitte zwischen from und to liegt (Ende ausgeschlossen).</summary>
+    private static (int First, int End) Cells(List<double> grid, double from, double to)
+    {
+        int After(double limit)
+        {
+            int low = 0, high = grid.Count - 1;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if ((grid[middle] + grid[middle + 1]) / 2 < limit) low = middle + 1;
+                else high = middle;
+            }
+            return low;
+        }
+        return (After(from), After(to));
+    }
+
     /// <summary>
     /// Ergänzt einen achsparallelen Umriss um Rechtecke und schneidet danach andere aus.
     /// Das Ergebnis kann aus mehreren Stücken und Löchern bestehen.
@@ -138,13 +155,13 @@ public static class Polygon
         // Raster aus allen Kanten; jede Zelle ist ganz Material oder ganz leer
         int nx = xs.Count - 1, ny = ys.Count - 1;
         var filled = new bool[nx, ny];
-        for (int i = 0; i < nx; i++)
-            for (int j = 0; j < ny; j++)
-            {
-                double x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
-                bool In(RectMm h) => x > h.X0 && x < h.X1 && y > h.Y0 && y < h.Y1;
-                filled[i, j] = (solid.Any(t => y > t.Y0 && y < t.Y1 && x > t.L0 && x < t.R0) || added.Any(In)) && !holes.Any(In);
-            }
+        foreach (var (h, value) in solid.Select(t => new RectMm(t.L0, t.Y0, t.R0, t.Y1)).Concat(added).Select(h => (h, true)).Concat(holes.Select(h => (h, false))))
+        {
+            var (i0, i1) = Cells(xs, h.X0, h.X1);
+            var (j0, j1) = Cells(ys, h.Y0, h.Y1);
+            for (int i = i0; i < i1; i++)
+                for (int j = j0; j < j1; j++) filled[i, j] = value;
+        }
         bool Solid(int i, int j) => i >= 0 && j >= 0 && i < nx && j < ny && filled[i, j];
 
         var next = new Dictionary<(int X, int Y), List<(int X, int Y)>>();
@@ -188,8 +205,10 @@ public static class Polygon
         return loops;
     }
 
-    /// <summary>Rundet die Innenecken (outer: die Außenecken) ab, die an den angegebenen Punkten liegen.</summary>
-    public static List<Pt> RoundCorners(List<Pt> p, IReadOnlyList<(Pt Corner, double Radius)> corners, bool outer = false)
+    /// <summary>Rundet die Innenecken (outer: die Außenecken) ab, die an den angegebenen Punkten liegen. Wo der Platz nicht reicht,
+    /// wird der Radius kleiner; done bekommt Mittelpunkt und tatsächlichen Radius.</summary>
+    public static List<Pt> RoundCorners(List<Pt> p, IReadOnlyList<(Pt Corner, double Radius)> corners, bool outer = false,
+        Action<Pt, CircleHole>? done = null)
     {
         if (corners.Count == 0) return p;
         var result = new List<Pt>();
@@ -206,6 +225,7 @@ public static class Polygon
                 continue;
             }
             Pt u = Unit(toPrevious), v = Unit(toNext), center = b + (u + v) * radius;
+            done?.Invoke(b, new CircleHole(center, radius));
             // Kleine Radien brauchen weniger Zwischenpunkte; Abweichung vom Kreis unter 0,02 mm
             int steps = Math.Clamp((int)Math.Ceiling(radius * 3), 8, 32);
             for (int k = 0; k <= steps; k++)

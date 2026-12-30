@@ -18,7 +18,7 @@ public static class DesignFile
 {
     public const string Extension = ".bullbox";
     private const int CurrentFormat = 1;
-    private const string ClosedBoxType = "GeschlosseneKiste", SlantedBoxType = "KisteMitSchraege", PegboardType = "Lochplatte";
+    private const string ClosedBoxType = "GeschlosseneKiste", SlantedBoxType = "KisteMitSchraege", PegboardType = "Lochplatte", DrawerType = "SchubladenOrganizer";
 
     private sealed class Content
     {
@@ -37,6 +37,13 @@ public static class DesignFile
         public double? BottomMargin { get; set; }
         public double? LeftMargin { get; set; }
         public double? RightMargin { get; set; }
+        public bool? Approximate { get; set; } // nur in Entwürfen vom ersten Tag des Organizers
+        public SizeMode? WidthMode { get; set; }
+        public SizeMode? DepthMode { get; set; }
+        public SizeMode? HeightMode { get; set; }
+        public List<double?>? ColumnWidths { get; set; }
+        public List<double?>? RowDepths { get; set; }
+        public List<MissingWall>? MissingWalls { get; set; }
         public bool Outside { get; set; }
         public List<Cutout>? Cutouts { get; set; }
         public BoxSettings? Settings { get; set; }
@@ -52,7 +59,7 @@ public static class DesignFile
     public static string Serialize(BoxSettings box) => JsonSerializer.Serialize(new Content
     {
         Format = CurrentFormat,
-        Type = box.Type switch { BoxType.Slanted => SlantedBoxType, BoxType.Pegboard => PegboardType, _ => ClosedBoxType },
+        Type = box.Type switch { BoxType.Slanted => SlantedBoxType, BoxType.Pegboard => PegboardType, BoxType.Drawer => DrawerType, _ => ClosedBoxType },
         Width = box.Width,
         Depth = box.Depth,
         Height = box.Height,
@@ -66,6 +73,12 @@ public static class DesignFile
         BottomMargin = box.Type == BoxType.Pegboard ? box.BottomMargin : null,
         LeftMargin = box.Type == BoxType.Pegboard ? box.LeftMargin : null,
         RightMargin = box.Type == BoxType.Pegboard ? box.RightMargin : null,
+        WidthMode = box.Type == BoxType.Drawer ? box.WidthMode : null,
+        DepthMode = box.Type == BoxType.Drawer ? box.DepthMode : null,
+        HeightMode = box.Type == BoxType.Drawer ? box.HeightMode : null,
+        ColumnWidths = box.Type == BoxType.Drawer ? box.Drawer.Columns.ToList() : null,
+        RowDepths = box.Type == BoxType.Drawer ? box.Drawer.Rows.ToList() : null,
+        MissingWalls = box.Type == BoxType.Drawer ? box.Drawer.Missing.ToList() : null,
         Outside = box.Outside,
         Cutouts = box.Cutouts.ToList(),
         Settings = box,
@@ -92,7 +105,7 @@ public static class DesignFile
         }
 
         if (content?.Settings == null || content.Format < 1) throw new DesignException("Das ist kein gültiger BullBox-Entwurf.");
-        if (content.Format > CurrentFormat || content.Type is not (ClosedBoxType or SlantedBoxType or PegboardType))
+        if (content.Format > CurrentFormat || content.Type is not (ClosedBoxType or SlantedBoxType or PegboardType or DrawerType))
             throw new DesignException("Der Entwurf stammt aus einer neueren BullBox-Version.");
 
         BoxSettings box = content.Settings;
@@ -112,10 +125,28 @@ public static class DesignFile
             (box.BottomMargin, box.LeftMargin, box.RightMargin) =
                 (content.BottomMargin ?? Pegboard.Pitch, content.LeftMargin ?? Pegboard.Pitch, content.RightMargin ?? Pegboard.Pitch);
         }
+        if (content.Type == DrawerType)
+        {
+            if (content.ColumnWidths == null || content.RowDepths == null) throw new DesignException("Dem Entwurf fehlen die Spalten und Reihen.");
+            try
+            {
+                box.Drawer = new DrawerLayout(content.ColumnWidths, content.RowDepths, content.MissingWalls);
+            }
+            catch (LayoutException e)
+            {
+                throw new DesignException("Der Entwurf enthält ungültige Werte: " + e.Message);
+            }
+            // Früher galt „Maße sind Außenmaße“ für alles, und Breite und Tiefe waren gemeinsam ein Richtwert
+            SizeMode height = content.Outside ? SizeMode.Outer : SizeMode.Inner, other = content.Approximate == true ? SizeMode.Variable : height;
+            (box.Type, box.WidthMode, box.DepthMode, box.HeightMode) =
+                (BoxType.Drawer, content.WidthMode ?? other, content.DepthMode ?? other, content.HeightMode ?? height);
+            if (box.HeightMode == SizeMode.Variable || !Enum.IsDefined(box.WidthMode) || !Enum.IsDefined(box.DepthMode) || !Enum.IsDefined(box.HeightMode))
+                throw new DesignException("Der Entwurf enthält eine ungültige Angabe zur Größe.");
+        }
         box.Width = content.Width;
         box.Depth = content.Depth;
         box.Height = content.Height;
-        box.Outside = content.Outside;
+        box.Outside = content.Outside && box.Type != BoxType.Drawer;
         box.SandFingers = content.SandFingers ?? box.Type == BoxType.Slanted;
         box.Cutouts = content.Cutouts ?? new List<Cutout>();
         if (box.Cutouts.Any(c => c == null || !box.PartNames.Contains(c.Part)))

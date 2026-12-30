@@ -15,7 +15,7 @@ using BullBox.Core;
 namespace BullBox.Views;
 
 /// <summary>Chat mit Claude. Verschieben, Andocken und Größe meldet er an den Editor, der ihn platziert.</summary>
-public partial class ChatPanel : UserControl
+public partial class ChatPanel : UserControl, IDockPanel
 {
     private readonly AppSettings _settings;
     private readonly Action<BoxSettings> _apply;
@@ -44,9 +44,9 @@ public partial class ChatPanel : UserControl
     }
 
     /// <summary>Im linken Bereich gibt es keine Größe zum Ziehen.</summary>
-    public bool CanResize
+    public bool InPanel
     {
-        set => Corners.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        set => Corners.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnHeaderDown(object sender, MouseButtonEventArgs e)

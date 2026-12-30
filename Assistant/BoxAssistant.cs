@@ -12,7 +12,7 @@ namespace BullBox.Assistant;
 public sealed record AssistantResult(string Reply, BoxSettings? Updated, IReadOnlyList<string> Changes, IReadOnlyList<Cutout> AskFingers);
 
 /// <summary>Baut die Anfrage an Claude und übersetzt die Antwort in neue Box-Werte.</summary>
-public static class BoxAssistant
+public static partial class BoxAssistant
 {
     private sealed record Field(string Key, string Label, string Description,
         Func<BoxSettings, double> Get, Action<BoxSettings, double> Set);
@@ -47,9 +47,18 @@ public static class BoxAssistant
         new("eckenradius", "Eckenradius", "Rundung der Plattenecken in mm, 0 bis 20", s => s.CornerRadius, (s, v) => s.CornerRadius = v),
     };
 
+    // Breite und Tiefe haben beim Organizer je nach Art der Größe eine andere Bedeutung, siehe BuildPrompt
+    private static readonly Field[] DrawerNumbers = Numbers.Select(f => f.Key switch
+    {
+        "breite" => f with { Description = "links nach rechts in mm" },
+        "tiefe" => f with { Description = "hinten nach vorne in mm" },
+        _ => f,
+    }).ToArray();
+
     private static IEnumerable<Field> FieldsOf(BoxSettings s) => s.Type switch
     {
         BoxType.Slanted => Numbers.Concat(SlopeNumbers),
+        BoxType.Drawer => DrawerNumbers,
         BoxType.Pegboard => BoardNumbers.Concat(Numbers.Where(f => f.Key is "materialstaerke" or "abbrand")),
         _ => Numbers,
     };
@@ -61,12 +70,14 @@ public static class BoxAssistant
     public static string BuildPrompt(string question, BoxSettings s, IEnumerable<string> history, IReadOnlyList<string>? selected = null)
     {
         var sb = new StringBuilder();
-        bool board = s.Type == BoxType.Pegboard;
+        bool board = s.Type == BoxType.Pegboard, drawer = s.Type == BoxType.Drawer;
         sb.AppendLine(board
             ? "Du hilfst in der Windows-Anwendung BullBox beim Anpassen einer gelaserten Lochplatte im Raster von IKEA SKÅDIS: Langlöcher 5 × 15 mm, " +
               "in jeder Reihe 40 mm auseinander, jede zweite Reihe um 20 mm versetzt, Reihen alle 20 mm. Dieses Raster ist fest. " +
               $"Reihen und Spalten müssen immer ungerade sein, von 1 bis {Pegboard.MaxCount}. Wünscht der Benutzer eine gerade Zahl, nimm die nächsthöhere ungerade und sag es ihm. " +
               "Nennt er eine Plattengröße, rechne sie in ungerade Zahlen um; den Rest gleichen die Ränder aus, möglichst je 20 und nicht unter 15."
+            : drawer ? "Du hilfst in der Windows-Anwendung BullBox beim Anpassen eines gelaserten Schubladen-Organizers mit Fingerzinken: eine oben offene Kiste " +
+              "aus den Platten vorne, hinten, links, rechts und unten mit Zwischenwänden, die sie in Spalten und Reihen teilen. Die Zinken, Schlitze und Kreuzverbindungen der Zwischenwände rechnet BullBox immer selbst."
             : "Du hilfst in der Windows-Anwendung BullBox beim Anpassen einer geschlossenen Laser-Kiste mit Fingerzinken.");
         if (s.Type == BoxType.Slanted)
             sb.AppendLine("Die Kiste hat vorne oben eine Schräge: Von der niedrigen Vorderwand steigt die Platte \"schraege\" zum Deckel nach hinten an. " +
@@ -79,13 +90,15 @@ public static class BoxAssistant
         sb.AppendLine("Aktuelle Werte:");
         foreach (Field f in FieldsOf(s))
             sb.AppendLine($"- {f.Key} = {f.Get(s).ToString("0.####", CultureInfo.InvariantCulture)} ({f.Description})");
-        if (!board) sb.AppendLine($"- aussenmasse = {(s.Outside ? "true" : "false")} (true: Maße sind außen gemessen, false: innen)");
+        if (!board && !drawer) sb.AppendLine($"- aussenmasse = {(s.Outside ? "true" : "false")} (true: Maße sind außen gemessen, false: innen)");
+        if (drawer) DescribeLayout(sb, s);
         if (!board)
             sb.AppendLine($"- zinken_abschleifen = {(s.SandFingers ? "true" : "false")} (true: alle Zinken sind 0,3 mm länger und werden nach dem Kleben bündig geschliffen; false: gleich bündig" +
                 (s.Type == BoxType.Slanted ? ", an den Knickkanten der Schräge bleibt dann außen ein schmaler Spalt)" : ")") + "");
         sb.AppendLine($"- beschriftung = {(s.Labels ? "true" : "false")}");
         sb.AppendLine("- ausschnitte = " + CutoutsToJson(s));
         sb.AppendLine();
+        if (drawer) DescribeLayoutCommands(sb, s);
         sb.AppendLine("Ausschnitte sind Öffnungen in den Platten (Fenster, Türen, Schlitze, Kabellöcher). Regeln:");
         sb.AppendLine("- \"ausschnitte\" ist immer die vollständige neue Liste. Vorhandene, die bleiben sollen, wieder anführen; [] entfernt alle.");
         if (board)
@@ -94,13 +107,17 @@ public static class BoxAssistant
         }
         sb.AppendLine("- Rechteck: {\"platte\":\"" + (board ? "platte" : "vorne") + "\",\"form\":\"rechteck\",\"links\":10,\"unten\":0,\"breite\":50,\"hoehe\":38}");
         sb.AppendLine("- Rechtecke können mit \"radius\" abgerundete Ecken haben, höchstens die halbe Schmalseite. Langloch 30 × 80 mm: \"breite\":30,\"hoehe\":80,\"radius\":15.");
+        sb.AppendLine("- Reicht ein Rechteck bis an den Rand, hat es dort zwei Außenecken in der Platte. \"randecken\" rundet sie einzeln, Radius in mm: " +
+            "{\"randecken\":{\"oben_links\":5,\"oben_rechts\":5}}. Möglich sind nur Ecken des Rechtecks, bei denen genau eine der beiden Seiten am Plattenrand liegt: " +
+            "geht die Öffnung oben hinaus, sind es oben_links und oben_rechts. \"radius\" gilt dagegen nur für die Ecken im Inneren der Platte. Fehlende Randecken sind scharf, vorhandene also wieder anführen.");
         if (!board) sb.AppendLine("- Reicht ein Rechteck bis an den Rand, werden die Zinken der Nachbarplatten dort aufgefüllt (\"zinken\":\"auffuellen\", Standard) oder abgeschnitten (\"zinken\":\"abschneiden\"). Gib \"zinken\" bei neuen Ausschnitten nur an, wenn der Benutzer es gesagt hat, sonst fragt BullBox selbst nach. Bei vorhandenen Ausschnitten übernimm den Wert.");
         sb.AppendLine("- Fehlt die Position, setze die Öffnung mittig auf die Platte. " + (board ? "" : "Fehlt die Platte, frage in \"antwort\" nach und ändere nichts."));
         sb.AppendLine("- Kreis: {\"platte\":\"" + (board ? "platte" : "hinten") + "\",\"form\":\"kreis\",\"mitte_x\":20,\"mitte_y\":30,\"durchmesser\":8}");
         sb.AppendLine("- platte: " + string.Join(", ", s.PartNames.Select(Key)) + ". Alles in mm, von außen auf die Platte gesehen, ab den " + (board ? "Kanten der Platte." : "Innenkanten der Box."));
-        if (!board) sb.AppendLine("- Bei \"oben\" ist die Unterkante vorne, bei \"unten\" ist die Unterkante hinten.");
+        if (drawer) sb.AppendLine("- Bei \"unten\" ist die Unterkante hinten. Oben ist immer offen, eine Platte \"oben\" gibt es nicht. In Zwischenwände sind keine Ausschnitte möglich.");
+        else if (!board) sb.AppendLine("- Bei \"oben\" ist die Unterkante vorne, bei \"unten\" ist die Unterkante hinten.");
         sb.AppendLine("- Über die ganze Breite oder Höhe: \"breite\":\"voll\" bzw. \"hoehe\":\"voll\".");
-        if (!board) sb.AppendLine("- Offene Seite ohne Platte (zum Beispiel oben offen, ohne Deckel): {\"platte\":\"oben\",\"form\":\"offen\"}. Die Zinken der Nachbarplatten passt BullBox selbst an, die Maße dafür nicht ändern.");
+        if (!board) sb.AppendLine("- Offene Seite ohne Platte (zum Beispiel " + (drawer ? "vorne offen): {\"platte\":\"vorne\"" : "oben offen, ohne Deckel): {\"platte\":\"oben\"") + ",\"form\":\"offen\"}. Die Zinken der Nachbarplatten passt BullBox selbst an, die Maße dafür nicht ändern.");
         sb.AppendLine($"- Abstand zum Rand ist entweder 0 (Öffnung geht durch den Rand) oder mindestens {Number(s.Thickness)}. Kreise dürfen den Rand nicht berühren.");
         if (s.Type == BoxType.Slanted)
         {
@@ -151,6 +168,7 @@ public static class BoxAssistant
             var log = new List<string>();
             var ask = new List<Cutout>();
             var de = CultureInfo.GetCultureInfo("de-AT");
+            if (current.Type == BoxType.Drawer) ApplySizeModes(changes, next, log);
             foreach (Field f in FieldsOf(current))
             {
                 if (!changes.TryGetProperty(f.Key, out JsonElement v) || v.ValueKind != JsonValueKind.Number) continue;
@@ -159,7 +177,7 @@ public static class BoxAssistant
                 f.Set(next, value);
                 log.Add(string.Format(de, "{0}: {1:0.####} → {2:0.####}", f.Label, old, value));
             }
-            if (TryBool(changes, "aussenmasse", out bool outside) && outside != next.Outside)
+            if (next.Type != BoxType.Drawer && TryBool(changes, "aussenmasse", out bool outside) && outside != next.Outside)
             {
                 next.Outside = outside;
                 log.Add(outside ? "Maße gelten jetzt außen" : "Maße gelten jetzt innen");
@@ -173,6 +191,17 @@ public static class BoxAssistant
             {
                 next.SandFingers = sand;
                 log.Add(sand ? "Zinken zum Abschleifen (0,3 mm länger)" : "Zinken bündig");
+            }
+            if (current.Type == BoxType.Drawer && changes.TryGetProperty("aufteilung", out JsonElement commands))
+            {
+                try
+                {
+                    ApplyLayout(commands, next, log);
+                }
+                catch (LayoutException e)
+                {
+                    return NoChange(reply + "\nDer Vorschlag wurde nicht übernommen: " + e.Message);
+                }
             }
             if (changes.TryGetProperty("ausschnitte", out JsonElement cutouts))
             {
@@ -190,6 +219,9 @@ public static class BoxAssistant
 
             if (log.Count == 0) return NoChange(reply.Length > 0 ? reply : "Keine Änderung.");
             string? error = next.Validate();
+            if (error == null) log.AddRange(SmallerCorners(next));
+            if (error == null && next.Type == BoxType.Drawer && next.SizeText(de, " × ") != current.SizeText(de, " × "))
+                log.Add($"Außengröße: {next.SizeText(de, " × ")} mm");
             return error == null
                 ? new AssistantResult(reply, next, log, ask)
                 : NoChange(reply + "\nDer Vorschlag wurde nicht übernommen: " + error);
@@ -200,12 +232,32 @@ public static class BoxAssistant
         }
     }
 
+    /// <summary>Neben Zinken ist für die Rundung einer Außenecke manchmal weniger Platz als gewünscht.</summary>
+    private static IEnumerable<string> SmallerCorners(BoxSettings s)
+    {
+        if (!s.Cutouts.Any(c => Enumerable.Range(0, 4).Any(i => c.EdgeRadius(i) > 0))) yield break;
+        foreach (EdgeCorner corner in BoxTypes.Build(s).SelectMany(p => p.EdgeCorners))
+        {
+            double wanted = s.Cutouts[corner.Cutout].EdgeRadius(corner.Corner);
+            if (wanted - corner.Round.Radius > 0.01)
+                yield return string.Format(CultureInfo.GetCultureInfo("de-AT"), "Hinweis: An der Außenecke {0} ({1}) ist nur Platz für {2:0.##} mm Radius, daneben endet die Kante.",
+                    Cutout.CornerNames[corner.Corner], s.Cutouts[corner.Cutout].Part, corner.Round.Radius);
+        }
+    }
+
     private static string Number(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
+
+    private static string CornerKey(int corner) => Cutout.CornerNames[corner].Replace(' ', '_');
 
     private static string CutoutsToJson(BoxSettings s)
     {
         string Fingers(Cutout c) =>
             !s.AffectsNeighbours(c) ? "" : c.TrimFingers ? ",\"zinken\":\"abschneiden\"" : ",\"zinken\":\"auffuellen\"";
+        string EdgeCorners(Cutout c)
+        {
+            var list = Enumerable.Range(0, 4).Where(i => c.EdgeRadius(i) > 0).Select(i => $"\"{CornerKey(i)}\":{Number(c.EdgeRadius(i))}").ToList();
+            return list.Count == 0 ? "" : ",\"randecken\":{" + string.Join(",", list) + "}";
+        }
         string Size(double? v) => v == null ? "\"voll\"" : Number(v.Value);
         return "[" + string.Join(",", s.Cutouts.Select(c =>
         {
@@ -214,7 +266,7 @@ public static class BoxAssistant
                 return $"{{\"platte\":\"{part}\",\"form\":\"offen\"}}";
             return c.Shape == CutoutShape.Circle
                 ? $"{{\"platte\":\"{part}\",\"form\":\"kreis\",\"mitte_x\":{Number(c.X)},\"mitte_y\":{Number(c.Y)},\"durchmesser\":{Size(c.Width)}}}"
-                : $"{{\"platte\":\"{part}\",\"form\":\"rechteck\",\"links\":{Number(c.X)},\"unten\":{Number(c.Y)},\"breite\":{Size(c.Width)},\"hoehe\":{Size(c.Height)}{(c.Radius > 0 ? ",\"radius\":" + Number(c.Radius) : "")}{Fingers(c)}}}";
+                : $"{{\"platte\":\"{part}\",\"form\":\"rechteck\",\"links\":{Number(c.X)},\"unten\":{Number(c.Y)},\"breite\":{Size(c.Width)},\"hoehe\":{Size(c.Height)}{(c.Radius > 0 ? ",\"radius\":" + Number(c.Radius) : "")}{EdgeCorners(c)}{Fingers(c)}}}";
         })) + "]";
     }
 
@@ -250,6 +302,11 @@ public static class BoxAssistant
                 string? fingers = TextOf(e, "zinken");
                 var cutout = new Cutout(part, CutoutShape.Rectangle, left.Value, bottom.Value, width, height,
                     NumberOf(e, "radius") ?? 0, fingers == "abschneiden");
+                if (e.TryGetProperty("randecken", out JsonElement corners))
+                {
+                    if (corners.ValueKind != JsonValueKind.Object) return null;
+                    for (int i = 0; i < 4; i++) cutout = cutout.WithEdgeRadius(i, NumberOf(corners, CornerKey(i)) ?? 0);
+                }
                 result.Add(cutout);
                 if (fingers is not ("abschneiden" or "auffuellen")) unspecified.Add(cutout);
             }

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace BullBox.Core;
 
-public enum BoxType { Closed, Slanted, Pegboard }
+public enum BoxType { Closed, Slanted, Pegboard, Drawer }
 
 public static class BoxTypes
 {
@@ -10,6 +10,7 @@ public static class BoxTypes
     {
         BoxType.Slanted => "Kiste mit Schräge",
         BoxType.Pegboard => "SKÅDIS Lochplatte",
+        BoxType.Drawer => "Schubladen-Organizer",
         _ => "Geschlossene Kiste",
     };
 
@@ -17,6 +18,7 @@ public static class BoxTypes
     {
         BoxType.Slanted => SlantedBox.Build(s),
         BoxType.Pegboard => Pegboard.Build(s),
+        BoxType.Drawer => DrawerBox.Build(s),
         _ => ClosedBox.Build(s),
     };
 }

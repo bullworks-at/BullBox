@@ -23,10 +23,26 @@ public sealed record Part(string Name, List<List<Pt>> Loops, List<CircleHole> Ci
     /// <summary>Nummer der schrägen Kante in diesen Konturen, sonst -1.</summary>
     public int SlopeEdge { get; init; } = -1;
 
+    /// <summary>Ecken, an denen Ausschnitte auf den Plattenrand treffen.</summary>
+    public IReadOnlyList<EdgeCorner> EdgeCorners { get; init; } = Array.Empty<EdgeCorner>();
+
+    /// <summary>Richtung beim Auseinanderziehen in der 3D-Ansicht, sonst nach außen.</summary>
+    public Vec3 Away { get; init; } = N;
+
+    /// <summary>Schlitze für die Zinken der Zwischenwände.</summary>
+    public IReadOnlyList<RectMm> JointHoles { get; init; } = Array.Empty<RectMm>();
+
+    /// <summary>Gesetzt, wenn die Platte eine Zwischenwand ist.</summary>
+    public Divider? Divider { get; init; }
+
     /// <summary>Alle Ränder als Vielecke, Kreise angenähert.</summary>
     public List<List<Pt>> AllLoops() =>
         Loops.Concat(Circles.Select(c => Polygon.CircleHole(c.Center, c.Radius))).ToList();
 }
+
+/// <summary>Außenecke eines Ausschnitts am Plattenrand: Nummer des Ausschnitts in der Liste, Ecke wie Cutout.CornerNames, Lage der
+/// (ungerundeten) Ecke und tatsächliche Rundung; Radius 0 ist eine scharfe Ecke.</summary>
+public sealed record EdgeCorner(int Cutout, int Corner, Pt At, CircleHole Round);
 
 /// <summary>Geschlossene Kiste: sechs Platten, an allen Kanten mit Fingerzinken verbunden.</summary>
 public static class ClosedBox
@@ -43,7 +59,8 @@ public static class ClosedBox
     /// <summary>Abschnitt einer Verbindung, an dem eine der beiden Platten offen ist (in Raumkoordinaten).</summary>
     private readonly record struct Gap(double From, double To, GapMode Mode);
 
-    public static List<Part> Build(BoxSettings s)
+    /// <param name="slots">Zusätzliche rechteckige Löcher je Platte.</param>
+    public static List<Part> Build(BoxSettings s, IReadOnlyDictionary<string, List<RectMm>>? slots = null)
     {
         Plate[] plates = Plates(s);
 
@@ -77,6 +94,7 @@ public static class ClosedBox
             var added = new List<RectMm>();
             var holes = new List<RectMm>();
             AdaptEdges(plates, p, open, s, added, holes);
+            if (slots != null && slots.TryGetValue(plate.Name, out var extra)) holes.AddRange(extra);
             parts.Add(MakePart(plate.Name, outline, added, holes, plate.W, plate.H,
                 plate.Origin, plate.U, plate.V, plate.N, OpenSides(plates, p, s), s, freeShape: false));
         }
@@ -147,7 +165,47 @@ public static class ClosedBox
                 }
             loops = loops.Select(l => Polygon.RoundCorners(l, outer, outer: true)).ToList();
         }
-        return new Part(name, loops, circles, rounds, w, h, origin, u, v, n, openSides);
+        List<EdgeCorner> edgeCorners = FindEdgeCorners(loops, name, w, h, s);
+        for (int i = 0; i < edgeCorners.Count; i++)
+        {
+            EdgeCorner corner = edgeCorners[i];
+            double radius = s.Cutouts[corner.Cutout].EdgeRadius(corner.Corner);
+            if (radius <= 2 * Math.Abs(s.Burn)) continue;
+            loops = loops.Select(l => Polygon.RoundCorners(l, new[] { (corner.At, radius) }, outer: true, (_, round) =>
+            {
+                rounds.Add(round);
+                edgeCorners[i] = corner with { Round = round };
+            })).ToList();
+        }
+        return new Part(name, loops, circles, rounds, w, h, origin, u, v, n, openSides) { EdgeCorners = edgeCorners };
+    }
+
+    /// <summary>
+    /// Sucht im fertigen Umriss die Ecken, an denen Ausschnitte auf den Plattenrand treffen. Wie weit der Rand über die Innenkante
+    /// hinausreicht, hängt von den Zinken und Nachbaröffnungen ab, deshalb zählt der äußerste Punkt in der Flucht des Ausschnitts.
+    /// </summary>
+    private static List<EdgeCorner> FindEdgeCorners(List<List<Pt>> loops, string name, double w, double h, BoxSettings s)
+    {
+        var result = new List<EdgeCorner>();
+        for (int k = 0; k < s.Cutouts.Count; k++)
+        {
+            Cutout cutout = s.Cutouts[k];
+            if (cutout.Part != name || cutout.Shape != CutoutShape.Rectangle) continue;
+            RectMm b = cutout.Bounds(w, h);
+            bool[] touches = Touches(b, w, h);
+            for (int corner = 0; corner < 4; corner++)
+            {
+                if (!cutout.IsEdgeCorner(corner, w, h)) continue;
+                double x = corner is 0 or 3 ? b.X0 : b.X1, y = corner is 0 or 1 ? b.Y0 : b.Y1;
+                bool vertical = touches[corner is 0 or 1 ? 0 : 2]; // Ausschnitt läuft unten oder oben hinaus
+                // Abstand von der Innenkante nach außen, negativ im Inneren der Platte
+                double Out(Pt p) => vertical ? (corner is 0 or 1 ? -p.Y : p.Y - h) : (corner is 0 or 3 ? -p.X : p.X - w);
+                var ends = loops.SelectMany(l => l)
+                    .Where(p => Math.Abs(vertical ? p.X - x : p.Y - y) < 1e-6 && Out(p) > -1e-6).ToList();
+                if (ends.Count > 0) result.Add(new EdgeCorner(k, corner, ends.MaxBy(Out), new CircleHole(ends.MaxBy(Out), 0)));
+            }
+        }
+        return result;
     }
 
     private static Plate[] Plates(BoxSettings s)
@@ -191,12 +249,14 @@ public static class ClosedBox
         return (Math.Min(u, v), Math.Max(u, v));
     }
 
+    private static Plate Neighbour(Plate[] plates, int p, int edge)
+    {
+        var (first, second) = Joint(plates, p, edge);
+        return plates[first == p ? second : first];
+    }
+
     private static bool[] OpenSides(Plate[] plates, int p, BoxSettings s) =>
-        Enumerable.Range(0, 4).Select(i =>
-        {
-            var (first, second) = Joint(plates, p, i);
-            return s.IsOpen(plates[first == p ? second : first].Name);
-        }).ToArray();
+        Enumerable.Range(0, 4).Select(i => s.IsOpen(Neighbour(plates, p, i).Name)).ToArray();
 
     private static Vec3 Space(Plate p, Pt q) => p.U * q.X + p.V * q.Y;
 
@@ -208,7 +268,7 @@ public static class ClosedBox
     {
         bool[] openSides = OpenSides(plates, p, s);
         return Enumerable.Range(0, 4)
-            .Select(i => openSides[i] ? (s.Outside ? s.Thickness : 0) : plates[p].Edges[i] == Edge.Notches ? s.Thickness + s.SandLength : 0)
+            .Select(i => openSides[i] ? (s.IsOutside(Neighbour(plates, p, i).Name) ? s.Thickness : 0) : plates[p].Edges[i] == Edge.Notches ? s.Thickness + s.SandLength : 0)
             .ToArray();
     }
 
